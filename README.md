@@ -313,6 +313,10 @@ class MyCloudCams(IJarvisDeviceProtocol):
   package, which keeps its account secrets; Jarvis holds the URL in memory while someone watches.
 - Return None for devices without an RTSP stream. `get_stream_source` (a go2rtc recipe) is
   legacy: jarvisd does not call it.
+- A provider that offers only WebRTC: implement `get_webrtc_stream(device, offer_sdp)` and
+  return `WebRtcStream(answer_sdp, expires_at=..., extension={...})` with the provider's answer to
+  Jarvis's receive-only offer, and `extend_webrtc_stream(device, extension)` if sessions expire.
+  Jarvis asks for it when `get_live_stream` has nothing (SDK 0.21.0).
 
 Needs jarvisd and jarvis-agent from the release that follows SDK 0.20.0.
 
@@ -333,7 +337,7 @@ Needs jarvisd and jarvis-agent from the release that follows SDK 0.20.0.
 | `validation` | `ValidationResult` |
 | `agent` | `IJarvisAgent`, `AgentSchedule`, `Alert` |
 | `daemon` | `IJarvisDaemon` |
-| `device_protocol` | `IJarvisDeviceProtocol`, `DiscoveredDevice`, `DeviceControlResult`, `LiveStream` |
+| `device_protocol` | `IJarvisDeviceProtocol`, `DiscoveredDevice`, `DeviceControlResult`, `LiveStream`, `WebRtcStream` |
 | `device_manager` | `IJarvisDeviceManager`, `DeviceManagerDevice` |
 | `logger` | `LoggerBackend`, `get_logger`, `set_logger_backend`, `get_logger_backend` |
 | `llm` | `LLMBackend`, `llm_chat_text`, `set_llm_backend`, `get_llm_backend` |

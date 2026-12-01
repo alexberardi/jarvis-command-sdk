@@ -79,6 +79,28 @@ class LiveStream:
 
 
 @dataclass
+class WebRtcStream:
+    """A camera's WebRTC live stream: the provider's SDP answer to Jarvis's offer.
+
+    For cameras whose provider only offers WebRTC (e.g. newer Nest doorbells). Jarvis builds a
+    receive-only offer, the protocol makes the provider call with it and returns ``answer_sdp``. ``expires_at`` (UTC) is when
+    the session ends unless extended; ``extension`` is opaque to Jarvis and handed back to
+    ``extend_webrtc_stream`` (e.g. the provider's media session id).
+    """
+
+    answer_sdp: str
+    expires_at: datetime | None = None
+    extension: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "answer_sdp": self.answer_sdp,
+            "expires_at": self.expires_at.astimezone(timezone.utc).isoformat() if self.expires_at else None,
+            "extension": self.extension,
+        }
+
+
+@dataclass
 class DeviceControlResult:
     """Result of a device control operation."""
 
@@ -113,6 +135,7 @@ class IJarvisDeviceProtocol(ABC):
             "get_state() returns the current state of a device (on/off, brightness, temperature, etc.)",
             "connection_type defaults to 'lan' — override to 'cloud' or 'hybrid' as needed",
             "cameras: get_live_stream() returns a LiveStream (an rtsp(s):// URL with short-lived credentials only)",
+            "WebRTC-only cameras: get_webrtc_stream(device, offer_sdp) returns a WebRtcStream (the provider's answer)",
         ],
         "example_import": "from jarvis_command_sdk import IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult, JarvisSecret",
     }
@@ -191,6 +214,26 @@ class IJarvisDeviceProtocol(ABC):
         its new expiry (and extension); the open connection should keep working. Return None
         when the stream cannot be extended: Jarvis then ends it and the viewer starts again.
         Default: None (optional hook; streams without ``expires_at`` never need it).
+        """
+        return None
+
+    async def get_webrtc_stream(self, device: DiscoveredDevice, offer_sdp: str) -> WebRtcStream | None:
+        """Answer Jarvis's WebRTC offer for this camera, for providers that offer only WebRTC.
+
+        Called on the node when a household member opens a camera whose ``get_live_stream`` has
+        no RTSP stream. ``offer_sdp`` is Jarvis's offer (receive-only, with the media sections
+        and codecs the provider requires); pass it to the provider and return its answer. Never
+        put long-lived credentials in what you return. Return None when the device has no
+        WebRTC stream or isn't configured. Default: None (optional hook).
+        """
+        return None
+
+    async def extend_webrtc_stream(self, device: DiscoveredDevice, extension: dict[str, Any]) -> WebRtcStream | None:
+        """Keep a stream from ``get_webrtc_stream`` alive past its ``expires_at``.
+
+        Return the stream with its new expiry and extension (``answer_sdp`` may be empty: the
+        session continues); None when it can't be extended, and Jarvis ends it.
+        Default: None (optional hook).
         """
         return None
 
