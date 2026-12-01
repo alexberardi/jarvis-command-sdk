@@ -63,3 +63,27 @@ def test_get_stream_source_is_async():
 def test_get_stream_source_is_optional_not_required():
     """It must stay off required_methods so every installed protocol keeps loading."""
     assert "get_stream_source" not in IJarvisDeviceProtocol.__forge_hints__["required_methods"]
+
+
+def test_live_stream_hooks_default_to_none_and_are_optional():
+    proto = _MinimalProtocol()
+    assert asyncio.run(proto.get_live_stream(_camera())) is None
+    assert asyncio.run(proto.extend_live_stream(_camera(), {"token": "t"})) is None
+    for name in ("get_live_stream", "extend_live_stream"):
+        assert inspect.iscoroutinefunction(getattr(IJarvisDeviceProtocol, name))
+        assert name not in IJarvisDeviceProtocol.__forge_hints__["required_methods"]
+
+
+def test_live_stream_to_dict_is_utc_iso():
+    from datetime import datetime, timedelta, timezone
+
+    from jarvis_command_sdk import LiveStream
+
+    est = timezone(timedelta(hours=-5))
+    s = LiveStream("rtsps://example/s?auth=x", datetime(2026, 12, 1, 7, 0, tzinfo=est), {"token": "t"})
+    assert s.to_dict() == {
+        "url": "rtsps://example/s?auth=x",
+        "expires_at": "2026-12-01T12:00:00+00:00",
+        "extension": {"token": "t"},
+    }
+    assert LiveStream("rtsp://cam/live").to_dict() == {"url": "rtsp://cam/live", "expires_at": None, "extension": {}}
