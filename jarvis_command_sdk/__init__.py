@@ -54,7 +54,7 @@ from .interactive import (
 )
 from .agent import IJarvisAgent, AgentSchedule, Alert
 from .daemon import IJarvisDaemon
-from .device_protocol import IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult, InputRequest
+from .device_protocol import IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult, InputRequest, LiveStream
 from .device_manager import IJarvisDeviceManager, DeviceManagerDevice
 from .device_types import device_types, device_type
 from .prompt_provider import IJarvisPromptProvider
@@ -228,6 +228,7 @@ __all__ = [
     # Device protocol interface
     "IJarvisDeviceProtocol",
     "DiscoveredDevice",
+    "LiveStream",
     "DeviceControlResult",
     "InputRequest",
     # Device manager interface
@@ -332,4 +333,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.19.0"
+__version__ = "0.20.0"

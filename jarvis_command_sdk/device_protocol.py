@@ -6,6 +6,7 @@ Each implementation handles discovery and control for one manufacturer/protocol
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Literal
 
 from .authentication import AuthenticationConfig
@@ -55,6 +56,29 @@ class InputRequest:
 
 
 @dataclass
+class LiveStream:
+    """A camera's live stream, as a URL Jarvis can play directly.
+
+    ``url`` is an ``rtsp://`` or ``rtsps://`` URL whose credentials are short-lived (a stream
+    token, not an account password or refresh token): Jarvis keeps it in memory only while
+    someone watches. ``expires_at`` (UTC) is when the URL stops working, if it does; Jarvis
+    calls ``extend_live_stream`` before then. ``extension`` is opaque to Jarvis and handed back
+    to ``extend_live_stream`` (e.g. a provider's extension token).
+    """
+
+    url: str
+    expires_at: datetime | None = None
+    extension: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "url": self.url,
+            "expires_at": self.expires_at.astimezone(timezone.utc).isoformat() if self.expires_at else None,
+            "extension": self.extension,
+        }
+
+
+@dataclass
 class DeviceControlResult:
     """Result of a device control operation."""
 
@@ -88,6 +112,7 @@ class IJarvisDeviceProtocol(ABC):
             "control() sends actions like 'turn_on', 'turn_off', 'set_brightness' to a device",
             "get_state() returns the current state of a device (on/off, brightness, temperature, etc.)",
             "connection_type defaults to 'lan' — override to 'cloud' or 'hybrid' as needed",
+            "cameras: get_live_stream() returns a LiveStream (an rtsp(s):// URL with short-lived credentials only)",
         ],
         "example_import": "from jarvis_command_sdk import IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult, JarvisSecret",
     }
@@ -148,8 +173,32 @@ class IJarvisDeviceProtocol(ABC):
         the device record is deleted. Default: no-op (optional hook).
         """
 
+    async def get_live_stream(self, device: DiscoveredDevice) -> LiveStream | None:
+        """Return a playable live stream for this camera device, or None.
+
+        Called on the node when a household member opens the camera. Make the provider call
+        here (with the secrets this protocol already holds) and return the resulting
+        ``rtsp(s)://`` URL; never put long-lived credentials (passwords, refresh tokens,
+        client secrets) in it. Return None if the device has no RTSP stream (e.g. a
+        WebRTC-only model) or isn't configured. Default: None (optional hook).
+        """
+        return None
+
+    async def extend_live_stream(self, device: DiscoveredDevice, extension: dict[str, Any]) -> LiveStream | None:
+        """Keep a stream from ``get_live_stream`` alive past its ``expires_at``.
+
+        ``extension`` is the dict the previous ``LiveStream`` carried. Return the stream with
+        its new expiry (and extension); the open connection should keep working. Return None
+        when the stream cannot be extended: Jarvis then ends it and the viewer starts again.
+        Default: None (optional hook; streams without ``expires_at`` never need it).
+        """
+        return None
+
     async def get_stream_source(self, device: DiscoveredDevice) -> str | None:
-        """Return a go2rtc source URL for live-streaming this camera device.
+        """Legacy: return a go2rtc source URL for live-streaming this camera device.
+
+        Superseded by ``get_live_stream``: jarvisd does not run go2rtc and does not call
+        this hook. It remains for the legacy Python node.
 
         The node hands the returned string to command-center, which registers it
         with go2rtc verbatim — so the protocol, not command-center, owns the

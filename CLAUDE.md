@@ -77,7 +77,7 @@ IJarvisAgent, AgentSchedule, Alert
 IJarvisDaemon
 
 # Device protocols
-IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult
+IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult, LiveStream
 
 # Device managers
 IJarvisDeviceManager, DeviceManagerDevice

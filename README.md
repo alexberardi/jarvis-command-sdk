@@ -289,6 +289,33 @@ async def on_command(event):            # however your service spells commands
 
 Needs jarvisd and jarvis-agent from the release that follows SDK 0.18.0 (voice clips: 0.19.0).
 
+## Cameras: live view from a device protocol
+
+A protocol whose devices include cameras can let members watch them in the app:
+
+```python
+from jarvis_command_sdk import IJarvisDeviceProtocol, LiveStream
+
+class MyCloudCams(IJarvisDeviceProtocol):
+    async def get_live_stream(self, device):
+        r = await self._api.generate_rtsp(device.cloud_id)   # your provider's call
+        return LiveStream(r.url, expires_at=r.expires_at, extension={"token": r.extension_token})
+
+    async def extend_live_stream(self, device, extension):
+        r = await self._api.extend_rtsp(device.cloud_id, extension["token"])
+        return LiveStream(r.url, expires_at=r.expires_at, extension={"token": r.extension_token})
+```
+
+- The node calls `get_live_stream` when someone opens the camera, and `extend_live_stream`
+  before `expires_at` while they keep watching. Jarvis plays the `rtsp://`/`rtsps://` URL
+  itself (H.264 video; AAC audio when present).
+- Only short-lived credentials may appear in the URL. The provider call runs inside your
+  package, which keeps its account secrets; Jarvis holds the URL in memory while someone watches.
+- Return None for devices without an RTSP stream. `get_stream_source` (a go2rtc recipe) is
+  legacy: jarvisd does not call it.
+
+Needs jarvisd and jarvis-agent from the release that follows SDK 0.20.0.
+
 ## What's Included
 
 | Module | Classes |
@@ -306,7 +333,7 @@ Needs jarvisd and jarvis-agent from the release that follows SDK 0.18.0 (voice c
 | `validation` | `ValidationResult` |
 | `agent` | `IJarvisAgent`, `AgentSchedule`, `Alert` |
 | `daemon` | `IJarvisDaemon` |
-| `device_protocol` | `IJarvisDeviceProtocol`, `DiscoveredDevice`, `DeviceControlResult` |
+| `device_protocol` | `IJarvisDeviceProtocol`, `DiscoveredDevice`, `DeviceControlResult`, `LiveStream` |
 | `device_manager` | `IJarvisDeviceManager`, `DeviceManagerDevice` |
 | `logger` | `LoggerBackend`, `get_logger`, `set_logger_backend`, `get_logger_backend` |
 | `llm` | `LLMBackend`, `llm_chat_text`, `set_llm_backend`, `get_llm_backend` |
