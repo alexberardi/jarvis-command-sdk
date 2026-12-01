@@ -87,3 +87,22 @@ def test_live_stream_to_dict_is_utc_iso():
         "extension": {"token": "t"},
     }
     assert LiveStream("rtsp://cam/live").to_dict() == {"url": "rtsp://cam/live", "expires_at": None, "extension": {}}
+
+
+def test_webrtc_stream_hooks_default_to_none_and_are_optional():
+    proto = _MinimalProtocol()
+    assert asyncio.run(proto.get_webrtc_stream(_camera(), "v=0")) is None
+    assert asyncio.run(proto.extend_webrtc_stream(_camera(), {"media_session_id": "m"})) is None
+    for name in ("get_webrtc_stream", "extend_webrtc_stream"):
+        assert inspect.iscoroutinefunction(getattr(IJarvisDeviceProtocol, name))
+        assert name not in IJarvisDeviceProtocol.__forge_hints__["required_methods"]
+
+
+def test_webrtc_stream_to_dict():
+    from datetime import datetime, timezone
+
+    from jarvis_command_sdk import WebRtcStream
+
+    s = WebRtcStream("v=0 answer", datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc), {"media_session_id": "m1"})
+    assert s.to_dict() == {"answer_sdp": "v=0 answer", "expires_at": "2026-12-01T12:00:00+00:00",
+                           "extension": {"media_session_id": "m1"}}
