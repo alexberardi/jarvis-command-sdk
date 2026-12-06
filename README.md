@@ -309,8 +309,9 @@ class MyCloudCams(IJarvisDeviceProtocol):
 - The node calls `get_live_stream` when someone opens the camera, and `extend_live_stream`
   before `expires_at` while they keep watching. Jarvis plays the `rtsp://`/`rtsps://` URL
   itself (H.264 video; AAC audio when present).
-- Only short-lived credentials may appear in the URL. The provider call runs inside your
-  package, which keeps its account secrets; Jarvis holds the URL in memory while someone watches.
+- Prefer short-lived credentials in the URL (a stream token). Local cameras that only take a
+  login in the URL: ask the user for a **view-only** camera user, never the admin one. Jarvis
+  holds the URL in memory while someone watches and keeps it out of its logs.
 - Return None for devices without an RTSP stream. `get_stream_source` (a go2rtc recipe) is
   legacy: jarvisd does not call it.
 - A provider that offers only WebRTC: implement `get_webrtc_stream(device, offer_sdp)` and
@@ -319,6 +320,51 @@ class MyCloudCams(IJarvisDeviceProtocol):
   Jarvis asks for it when `get_live_stream` has nothing (SDK 0.21.0).
 
 Needs jarvisd and jarvis-agent from the release that follows SDK 0.20.0.
+
+## Cameras: doorbell presses, detections, snapshots and the chime
+
+A camera package also subclasses `IJarvisCamera` (SDK 0.22.0). Jarvis never names a vendor:
+features check what the camera can do and react to standard event kinds.
+
+```python
+from jarvis_command_sdk import IJarvisDeviceProtocol, IJarvisCamera, CameraCapabilities, CameraEvent
+
+class MyDoorbells(IJarvisDeviceProtocol, IJarvisCamera):
+    def camera_capabilities(self, device):
+        return CameraCapabilities(doorbell=True, talk=True, snapshot=True, chime_mute=True,
+                                  events={CameraEvent.RING, CameraEvent.MOTION, CameraEvent.PERSON})
+
+    async def get_snapshot(self, device):          # JPEG bytes; optional
+        return await self._api.snapshot(device.local_ip)
+
+    async def set_chime_muted(self, device, seconds):   # 0 unmutes; optional
+        return await self._api.silence_chime(device.local_ip, seconds)
+
+    async def watch_events(self):                   # optional; the node runs it for you
+        async for e in self._api.push_events():     # hold the cameras' event connections open
+            if e.button:
+                yield CameraEvent(entity_id=e.entity_id, kind=CameraEvent.RING)
+            elif e.person:
+                yield CameraEvent(entity_id=e.entity_id, kind=CameraEvent.PERSON)
+```
+
+- Only `camera_capabilities` is required. `talk` means the camera's RTSP stream has an ONVIF
+  backchannel (Jarvis then sends members' voices to its speaker itself); `events` lists the kinds
+  `watch_events` can report.
+- Event kinds: `ring`, `motion`, `person`, `vehicle`, `animal`, `package`, `online`, `offline`.
+  Anything else raises `ValueError`. `entity_id` is the one `discover()` gave the camera.
+- The node starts `watch_events()` with the package, restarts it after a delay if it returns or
+  raises, restarts it when secrets change, and stops it on uninstall; clean up in `finally`.
+  One generator serves all the package's cameras: watch each camera on its own task.
+- Report every press as `RING`: it is never dropped or delayed. Report motion and detections as
+  they come; the node coalesces repeats.
+- `set_chime_muted` should use the camera's own timed mute, so the chime comes back even if
+  Jarvis stops.
+- Reuse one login per camera, log out in `finally`, and back off when a login is refused: many
+  cameras lock the account after a few failures.
+
+Events, snapshots and the chime need the jarvisd and jarvis-agent release that follows SDK 0.22.0
+(jarvis-server `docs/cc/camera-link.md`); older ones ignore them, and live view keeps working.
 
 ## What's Included
 
@@ -337,6 +383,7 @@ Needs jarvisd and jarvis-agent from the release that follows SDK 0.20.0.
 | `validation` | `ValidationResult` |
 | `agent` | `IJarvisAgent`, `AgentSchedule`, `Alert` |
 | `daemon` | `IJarvisDaemon` |
+| `camera` | `IJarvisCamera`, `CameraCapabilities`, `CameraEvent` |
 | `device_protocol` | `IJarvisDeviceProtocol`, `DiscoveredDevice`, `DeviceControlResult`, `LiveStream`, `WebRtcStream` |
 | `device_manager` | `IJarvisDeviceManager`, `DeviceManagerDevice` |
 | `logger` | `LoggerBackend`, `get_logger`, `set_logger_backend`, `get_logger_backend` |

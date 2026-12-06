@@ -136,6 +136,7 @@ class IJarvisDeviceProtocol(ABC):
             "connection_type defaults to 'lan' — override to 'cloud' or 'hybrid' as needed",
             "cameras: get_live_stream() returns a LiveStream (an rtsp(s):// URL with short-lived credentials only)",
             "WebRTC-only cameras: get_webrtc_stream(device, offer_sdp) returns a WebRtcStream (the provider's answer)",
+            "cameras also subclass IJarvisCamera: capabilities, snapshot, chime mute, and watch_events() for doorbell presses and detections",
         ],
         "example_import": "from jarvis_command_sdk import IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult, JarvisSecret",
     }
