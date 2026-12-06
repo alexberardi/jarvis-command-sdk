@@ -20,6 +20,7 @@ pip install -e ../jarvis-command-sdk
 | `IJarvisAgent` | `agent.py` | Background agent (scheduled data collection) |
 | `IJarvisDaemon` | `daemon.py` | Long-running daemon: started once, kept running and restarted by the node (a held connection) |
 | `IJarvisDeviceProtocol` | `device_protocol.py` | LAN/cloud device adapter (LIFX, Kasa, etc.) |
+| `IJarvisCamera` | `camera.py` | Mixin for camera protocols: `camera_capabilities`, optional `get_snapshot`, `set_chime_muted`, `watch_events` (yields `CameraEvent`; the node runs it) |
 | `IJarvisDeviceManager` | `device_manager.py` | Device backend (HA, Jarvis Direct): list, plus optional `get_state`/`control` |
 | `device_types()` / `device_type()` | `device_types.py` | The device-type catalogue (`device_types.json`): per-domain icon, control type, UI hints, actions, state fields |
 | `JarvisStorage` | `storage.py` | Command data persistence + secrets facade |
@@ -77,7 +78,8 @@ IJarvisAgent, AgentSchedule, Alert
 IJarvisDaemon
 
 # Device protocols
-IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult, LiveStream
+IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult, LiveStream, WebRtcStream
+IJarvisCamera, CameraCapabilities, CameraEvent   # camera mixin; event kinds are a closed set (a wire contract with jarvisd)
 
 # Device managers
 IJarvisDeviceManager, DeviceManagerDevice

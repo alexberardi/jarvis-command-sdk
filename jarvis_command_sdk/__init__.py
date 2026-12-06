@@ -55,6 +55,7 @@ from .interactive import (
 from .agent import IJarvisAgent, AgentSchedule, Alert
 from .daemon import IJarvisDaemon
 from .device_protocol import IJarvisDeviceProtocol, DiscoveredDevice, DeviceControlResult, InputRequest, LiveStream, WebRtcStream
+from .camera import IJarvisCamera, CameraCapabilities, CameraEvent
 from .device_manager import IJarvisDeviceManager, DeviceManagerDevice
 from .device_types import device_types, device_type
 from .prompt_provider import IJarvisPromptProvider
@@ -230,6 +231,9 @@ __all__ = [
     "DiscoveredDevice",
     "LiveStream",
     "WebRtcStream",
+    "IJarvisCamera",
+    "CameraCapabilities",
+    "CameraEvent",
     "DeviceControlResult",
     "InputRequest",
     # Device manager interface
@@ -334,4 +338,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.21.0"
+__version__ = "0.22.0"

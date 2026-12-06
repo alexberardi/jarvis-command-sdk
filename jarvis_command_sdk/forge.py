@@ -22,6 +22,7 @@ from .authentication import AuthenticationConfig
 from .button import IJarvisButton
 from .command import CommandExample, FastPathPattern, IJarvisCommand
 from .device_manager import DeviceManagerDevice, IJarvisDeviceManager
+from .camera import CameraCapabilities, CameraEvent, IJarvisCamera
 from .device_protocol import DeviceControlResult, DiscoveredDevice, IJarvisDeviceProtocol
 from .interactive import (
     InteractiveAction,
@@ -48,6 +49,7 @@ INTERFACE_CLASSES: list[type] = [
     IJarvisAgent,
     IJarvisDaemon,
     IJarvisDeviceProtocol,
+    IJarvisCamera,
     IJarvisDeviceManager,
     IJarvisPromptProvider,
 ]
@@ -66,6 +68,8 @@ SUPPORTING_CLASSES: list[type] = [
     AuthenticationConfig,
     DiscoveredDevice,
     DeviceControlResult,
+    CameraCapabilities,
+    CameraEvent,
     DeviceManagerDevice,
     RequestInformation,
     ValidationResult,
