@@ -306,6 +306,10 @@ class MyCloudCams(IJarvisDeviceProtocol):
         return LiveStream(r.url, expires_at=r.expires_at, extension={"token": r.extension_token})
 ```
 
+A camera with a low-resolution stream can also return it as `LiveStream(url, sub_url=...)` (SDK
+0.23.0): Jarvis watches it continuously when the household turns that on for the camera, and
+opens `url` only for a visit.
+
 - The node calls `get_live_stream` when someone opens the camera, and `extend_live_stream`
   before `expires_at` while they keep watching. Jarvis plays the `rtsp://`/`rtsps://` URL
   itself (H.264 video; AAC audio when present).

@@ -87,6 +87,8 @@ def test_live_stream_to_dict_is_utc_iso():
         "extension": {"token": "t"},
     }
     assert LiveStream("rtsp://cam/live").to_dict() == {"url": "rtsp://cam/live", "expires_at": None, "extension": {}}
+    assert LiveStream("rtsp://cam/main", sub_url="rtsp://cam/sub").to_dict() == {
+        "url": "rtsp://cam/main", "expires_at": None, "extension": {}, "sub_url": "rtsp://cam/sub"}
 
 
 def test_webrtc_stream_hooks_default_to_none_and_are_optional():
