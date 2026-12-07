@@ -64,18 +64,26 @@ class LiveStream:
     someone watches. ``expires_at`` (UTC) is when the URL stops working, if it does; Jarvis
     calls ``extend_live_stream`` before then. ``extension`` is opaque to Jarvis and handed back
     to ``extend_live_stream`` (e.g. a provider's extension token).
+
+    ``sub_url``, optional, is the camera's low-resolution stream with the same lifetime: Jarvis
+    watches it continuously when the household turns that on for the camera (watching counts as
+    someone watching), and opens ``url`` only for a visit.
     """
 
     url: str
     expires_at: datetime | None = None
     extension: dict[str, Any] = field(default_factory=dict)
+    sub_url: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d = {
             "url": self.url,
             "expires_at": self.expires_at.astimezone(timezone.utc).isoformat() if self.expires_at else None,
             "extension": self.extension,
         }
+        if self.sub_url:
+            d["sub_url"] = self.sub_url
+        return d
 
 
 @dataclass
