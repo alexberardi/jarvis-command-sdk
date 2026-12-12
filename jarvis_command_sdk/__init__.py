@@ -19,13 +19,18 @@ from .proposable import ProposableAction, BlastTier
 from .record_summary import DataBrowserMode, RecordSummary
 from .context_provider import (
     CALL_CONTEXT,
+    CHECKIN_ITEMS,
+    CHECKIN_MAX_ITEMS,
     TIER_IF_ASKED,
     TIER_STATE,
     CallContextField,
+    CheckinItem,
     ContextOperation,
     ContextResult,
     call_context_operation,
     call_context_result,
+    checkin_items_operation,
+    checkin_items_result,
 )
 from .parameter import IJarvisParameter, JarvisParameter
 from .image import (
@@ -177,6 +182,11 @@ __all__ = [
     "CallContextField",
     "call_context_operation",
     "call_context_result",
+    "CHECKIN_ITEMS",
+    "CHECKIN_MAX_ITEMS",
+    "CheckinItem",
+    "checkin_items_operation",
+    "checkin_items_result",
     "DataBrowserMode",
     # Auth primitives
     "AuthStatus",
@@ -338,4 +348,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.23.0"
+__version__ = "0.24.0"
