@@ -68,6 +68,7 @@ AuthenticationConfig, IJarvisButton, JarvisPackage
 # Plan-time context (calendar availability, call_context for phone calls)
 ContextOperation, ContextResult
 CALL_CONTEXT, CallContextField, TIER_IF_ASKED, TIER_STATE, call_context_operation, call_context_result
+CHECKIN_ITEMS, CHECKIN_MAX_ITEMS, CheckinItem, checkin_items_operation, checkin_items_result
 
 # Music commands (jarvis-server docs/agent/PLAYBACK.md)
 IJarvisMusicCommand, PlaybackState, PlaybackArtwork, PlaybackBackend, set_playback_backend, get_playback_backend
@@ -414,6 +415,38 @@ command, and the first command to share a key wins over later ones. The househol
 command out with "Share with phone calls" in the app (enforced on the node: a switched-off command
 is never asked). Commands on an older SDK declare nothing and are skipped. Read-only, as every
 context operation.
+
+## What's new for the check-in (`checkin_items`)
+
+Jarvis's check-in (jarvis-server `docs/autonomy/ALWAYS-ON.md`) asks, about once an hour while a
+member has it on, every command on every node that declares the well-known `checkin_items`
+context operation for that member's current items. The node runs it **as that member** (the
+sidecar sets the current user, so user-scoped secrets resolve to their mailbox or calendar),
+like every context operation.
+
+```python
+from jarvis_command_sdk import CheckinItem, checkin_items_operation, checkin_items_result
+
+class Email(IJarvisCommand):
+    @property
+    def context_operations(self):
+        return [checkin_items_operation("Unread mail in your inbox")]   # params: since (optional)
+
+    def execute_context_operation(self, operation, params):
+        unread = self._service().search("is:unread in:inbox", max_results=25)
+        return checkin_items_result(
+            CheckinItem(id=m.id, kind="email", title=m.subject, sender=m.sender_name,
+                        snippet=m.snippet, when=m.date.isoformat()) for m in unread)
+```
+
+- Return what is **current** (unread mail, today's and tomorrow's events). Jarvis keeps a ledger
+  of `(kind, id)` per member and decides what is new; `since` is only a hint.
+- `id` must be stable at the source; `id` and `kind` are required (ValueError otherwise).
+- Caps: `CHECKIN_MAX_ITEMS` (50) per command per check-in, `title` 300 and `snippet` 500 chars;
+  more is dropped by the helper.
+- Read-only: never mark mail read or change anything here. A member with nothing configured on
+  this node gets `checkin_items_result([])` or `ContextResult.failed(...)`, never another
+  member's data.
 
 ## Follow-ups after a call (`offer_after_calls`)
 

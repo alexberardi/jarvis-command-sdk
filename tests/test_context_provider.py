@@ -149,3 +149,46 @@ def test_call_context_helpers_build_what_the_server_reads():
 
 def test_call_context_description_defaults_to_none():
     assert _Provider().call_context_description is None
+
+
+from jarvis_command_sdk import (  # noqa: E402
+    CHECKIN_ITEMS,
+    CHECKIN_MAX_ITEMS,
+    CheckinItem,
+    checkin_items_operation,
+    checkin_items_result,
+)
+
+
+def test_checkin_items_helpers_build_what_the_server_reads():
+    op = checkin_items_operation("Unread mail in your inbox")
+    assert op.name == CHECKIN_ITEMS == "checkin_items"
+    assert op.missing_required({}) == []  # since is optional: absent means "what's current"
+    res = checkin_items_result([
+        CheckinItem(id="m-1", kind="email", title="Lease renewal", sender="Oak Property",
+                    snippet="Please sign by Friday", when="2026-12-12T09:14:00+00:00"),
+        CheckinItem(id="e-9", kind="event", title="Dentist", when="2026-12-13T15:00:00-05:00"),
+    ])
+    assert res.to_dict() == {"ok": True, "error": None, "data": {"items": [
+        {"id": "m-1", "kind": "email", "title": "Lease renewal", "sender": "Oak Property",
+         "snippet": "Please sign by Friday", "when": "2026-12-12T09:14:00+00:00", "link": ""},
+        {"id": "e-9", "kind": "event", "title": "Dentist", "sender": "", "snippet": "",
+         "when": "2026-12-13T15:00:00-05:00", "link": ""},
+    ]}}
+    assert checkin_items_result([]).to_dict()["data"] == {"items": []}
+
+
+def test_checkin_items_result_caps_count_and_text():
+    many = [CheckinItem(id=str(i), kind="email", title="t" * 1000, snippet="s" * 5000)
+            for i in range(CHECKIN_MAX_ITEMS + 10)]
+    items = checkin_items_result(many).to_dict()["data"]["items"]
+    assert len(items) == CHECKIN_MAX_ITEMS
+    assert len(items[0]["title"]) == 300 and len(items[0]["snippet"]) == 500
+
+
+def test_checkin_item_needs_an_id_and_a_kind():
+    import pytest
+    with pytest.raises(ValueError):
+        CheckinItem(id="", kind="email", title="x")
+    with pytest.raises(ValueError):
+        CheckinItem(id="1", kind="", title="x")
