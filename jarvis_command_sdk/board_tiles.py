@@ -59,11 +59,15 @@ class BoardTile:
             :class:`JarvisParameter`; ``enum_values`` become the builder's choices.
         refresh_seconds: How long its data stays fresh; jarvisd fetches again after that,
             only while someone is looking (P5). At least 60.
+        preview: Sample data for the store's listing (a :class:`ValueTile`, :class:`ListTile`
+            or :class:`StatusTile` of this shape), checked like ``tile_data``'s. Review runs
+            offline, so the store shows this rather than calling ``tile_data``. Never sent to
+            boards.
     """
 
     __forge_hints__ = {
         "role": "Declares one board tile a command offers (return a list of these from the board_tiles property)",
-        "constructor": 'BoardTile(id, title, shape, description="", sizes=[], scope="household", params=[], refresh_seconds=900)',
+        "constructor": 'BoardTile(id, title, shape, description="", sizes=[], scope="household", params=[], refresh_seconds=900, preview=None)',
         "example": 'BoardTile(id="forecast", title="Forecast", shape="value", description="Today\'s weather for a place", params=[JarvisParameter("location", "string", required=True)], refresh_seconds=1800)',
         "tips": [
             "shape is value, list or status; sizes default to every size the shape allows (value/status: small, wide; list: wide, large)",
@@ -71,6 +75,7 @@ class BoardTile:
             "scope='personal' for data that belongs to one member (calendar, mail): tile_data then gets the viewer's request_info",
             "params are JarvisParameter; enum_values become the board builder's choices",
             "Implement tile_data(tile_id, params, request_info) on the command; it must be read-only",
+            'Give preview=ValueTile(...) (or ListTile/StatusTile) with realistic sample data: the store shows it on the listing, e.g. preview=ValueTile(value="72°", label="Sunny", icon="weather-sunny")',
         ],
     }
 
@@ -82,6 +87,7 @@ class BoardTile:
     scope: TileScope = "household"
     params: list[JarvisParameter] = field(default_factory=list)
     refresh_seconds: int = TILE_REFRESH_DEFAULT
+    preview: Any = None  # TileData, defined below
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not _TILE_ID.match(self.id):

@@ -21,7 +21,7 @@ from urllib.request import Request, urlopen
 
 from .auth import AuthStatus, MissingSecretsError, TokenBundle
 from .authentication import AuthenticationConfig
-from .board_tiles import BoardTile, TileData, tile_data_to_dict
+from .board_tiles import BoardTile, TileData, TileNotice, tile_data_to_dict
 from .field_spec import FieldSpec
 from .image import ImageValidationError, coerce_images, image_tool_schema, is_image_param_type
 from .parameter import IJarvisParameter
@@ -457,7 +457,18 @@ class IJarvisCommand(ABC):
             result[tile.id] = tile
         if result and type(self).tile_data is IJarvisCommand.tile_data:
             raise ValueError(f"Command '{self.command_name}' declares board tiles but does not implement tile_data")
+        for tile in result.values():
+            self.get_tile_preview(tile)
         return result
+
+    def get_tile_preview(self, tile: BoardTile) -> Optional[Dict[str, Any]]:
+        """The wire form of ``tile.preview`` (the store's sample), checked like
+        :meth:`get_tile_data`'s result; ``None`` without one. A notice is not a preview."""
+        if tile.preview is None:
+            return None
+        if isinstance(tile.preview, TileNotice):
+            raise ValueError(f"tile '{tile.id}': a preview shows sample data, not a TileNotice")
+        return tile_data_to_dict(tile, tile.preview, self.command_name, set(self.get_callbacks().keys()))
 
     def get_tile_data(self, tile_id: str, params: Optional[Dict[str, Any]], request_info: RequestInformation) -> Dict[str, Any]:
         """What the node calls for a board tile: checks the tile and its params, runs
