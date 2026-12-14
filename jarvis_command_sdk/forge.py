@@ -19,6 +19,7 @@ from .agent import AgentSchedule, Alert, IJarvisAgent
 from .channel import Channel
 from .daemon import IJarvisDaemon
 from .authentication import AuthenticationConfig
+from .board_tiles import BoardTile, ListTile, StatusTile, TileButton, TileNotice, TileRow, ValueTile
 from .button import IJarvisButton
 from .command import CommandExample, FastPathPattern, IJarvisCommand
 from .device_manager import DeviceManagerDevice, IJarvisDeviceManager
@@ -83,6 +84,13 @@ SUPPORTING_CLASSES: list[type] = [
     RequiresRecordField,
     PlaybackState,
     PlaybackArtwork,
+    BoardTile,
+    TileButton,
+    ValueTile,
+    ListTile,
+    TileRow,
+    StatusTile,
+    TileNotice,
 ]
 
 # Manifest YAML schema — the source of truth for jarvis_command.yaml / jarvis_package.yaml

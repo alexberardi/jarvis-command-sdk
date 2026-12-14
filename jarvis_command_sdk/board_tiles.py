@@ -1,0 +1,347 @@
+"""Board tiles: a command's tiles for the home screen's boards.
+
+A command can offer tiles that people put on a board (jarvis-server
+``docs/PACKAGE-TILES.md``): a forecast, today's events, the shopping list, "Dryer: 12 min left".
+A tile sends **data in a shape core owns** (``value``, ``list`` or ``status``); the web and the
+phone draw it. A package never draws its own UI.
+
+Flow:
+    command declares ``board_tiles``            → advertised in ``get_command_schema``
+    a board shows the tile → the node calls ``get_tile_data(tile_id, params, request_info)``
+    → the command's ``tile_data`` returns a :class:`ValueTile`, :class:`ListTile`,
+      :class:`StatusTile` or :class:`TileNotice` → its wire form goes to jarvisd, which caches it
+
+Buttons on a tile work like notification buttons (P1): each names a ``@callback`` on the same
+command, and a tap runs it as the person who tapped. A personal tile (``scope="personal"``)
+gets the viewer's ``request_info`` and must return only the viewer's own data (P2); a viewer
+who hasn't connected the account gets a :class:`TileNotice` ("Connect your calendar").
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Literal, Union
+
+from .parameter import JarvisParameter
+
+TileShape = Literal["value", "list", "status"]
+TileScope = Literal["household", "personal"]
+
+# The sizes each shape may take on a board, the first the default (PACKAGE-TILES.md P3).
+TILE_SHAPE_SIZES: dict[str, list[str]] = {
+    "value": ["small", "wide"],
+    "list": ["wide", "large"],
+    "status": ["small", "wide"],
+}
+TILE_MAX_BUTTONS = 2
+TILE_LIST_ROWS = 5
+TILE_REFRESH_DEFAULT = 15 * 60
+TILE_REFRESH_MIN = 60
+
+_TILE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+
+
+@dataclass
+class BoardTile:
+    """One tile a command offers (PACKAGE-TILES.md P4).
+
+    Attributes:
+        id: Stable within the command, lowercase (``forecast``); a board stores
+            ``<command_name>.<id>``, so renaming it breaks boards that use it (P8).
+        title: Shown in the builder and the add-tile list ("Forecast").
+        description: One line for the board builder's model and catalog.
+        shape: ``value``, ``list`` or ``status`` (P3).
+        sizes: The board sizes it may take; default every size its shape allows.
+        scope: ``household`` (the same for everyone) or ``personal`` (each viewer's own, P2).
+        params: Settings a board gives the tile (a location, a list name), as
+            :class:`JarvisParameter`; ``enum_values`` become the builder's choices.
+        refresh_seconds: How long its data stays fresh; jarvisd fetches again after that,
+            only while someone is looking (P5). At least 60.
+    """
+
+    __forge_hints__ = {
+        "role": "Declares one board tile a command offers (return a list of these from the board_tiles property)",
+        "constructor": 'BoardTile(id, title, shape, description="", sizes=[], scope="household", params=[], refresh_seconds=900)',
+        "example": 'BoardTile(id="forecast", title="Forecast", shape="value", description="Today\'s weather for a place", params=[JarvisParameter("location", "string", required=True)], refresh_seconds=1800)',
+        "tips": [
+            "shape is value, list or status; sizes default to every size the shape allows (value/status: small, wide; list: wide, large)",
+            "id is stable and lowercase: boards store '<command_name>.<id>', so renaming it breaks boards",
+            "scope='personal' for data that belongs to one member (calendar, mail): tile_data then gets the viewer's request_info",
+            "params are JarvisParameter; enum_values become the board builder's choices",
+            "Implement tile_data(tile_id, params, request_info) on the command; it must be read-only",
+        ],
+    }
+
+    id: str
+    title: str
+    shape: TileShape
+    description: str = ""
+    sizes: list[str] = field(default_factory=list)
+    scope: TileScope = "household"
+    params: list[JarvisParameter] = field(default_factory=list)
+    refresh_seconds: int = TILE_REFRESH_DEFAULT
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.id, str) or not _TILE_ID.match(self.id):
+            raise ValueError(f"BoardTile id {self.id!r}: 1-40 of a-z, 0-9, '_' and '-', starting with a letter or digit")
+        if not str(self.title).strip():
+            raise ValueError(f"BoardTile '{self.id}': title must not be empty")
+        if self.shape not in TILE_SHAPE_SIZES:
+            raise ValueError(f"BoardTile '{self.id}': shape must be one of {sorted(TILE_SHAPE_SIZES)}, not {self.shape!r}")
+        allowed = TILE_SHAPE_SIZES[self.shape]
+        if not self.sizes:
+            self.sizes = list(allowed)
+        bad = [s for s in self.sizes if s not in allowed]
+        if bad:
+            raise ValueError(f"BoardTile '{self.id}': a {self.shape} tile's sizes are {allowed}, not {bad}")
+        if len(set(self.sizes)) != len(self.sizes):
+            raise ValueError(f"BoardTile '{self.id}': sizes repeat")
+        if self.scope not in ("household", "personal"):
+            raise ValueError(f"BoardTile '{self.id}': scope must be 'household' or 'personal', not {self.scope!r}")
+        if not isinstance(self.refresh_seconds, int) or self.refresh_seconds < TILE_REFRESH_MIN:
+            raise ValueError(f"BoardTile '{self.id}': refresh_seconds must be a whole number of at least {TILE_REFRESH_MIN}")
+        names = [p.name for p in self.params]
+        if len(set(names)) != len(names):
+            raise ValueError(f"BoardTile '{self.id}': params repeat a name")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Wire form advertised to jarvisd (which never imports the SDK)."""
+        return {
+            "id": self.id,
+            "title": self.title,
+            "description": self.description,
+            "shape": self.shape,
+            "sizes": list(self.sizes),
+            "scope": self.scope,
+            "params": [p.to_dict() for p in self.params],
+            "refresh_seconds": self.refresh_seconds,
+        }
+
+    def check_params(self, params: dict[str, Any] | None) -> dict[str, Any]:
+        """The board's params for this tile, checked against :attr:`params` (required, enum,
+        type), with defaults filled in. Raises ``ValueError`` naming the first problem."""
+        given = dict(params or {})
+        known = {p.name for p in self.params}
+        unknown = sorted(k for k in given if k not in known)
+        if unknown:
+            raise ValueError(f"tile '{self.id}' has no param {unknown[0]!r}")
+        out: dict[str, Any] = {}
+        for p in self.params:
+            if p.name not in given or given[p.name] in (None, ""):
+                if p.required:
+                    raise ValueError(f"tile '{self.id}' needs {p.name!r}")
+                if p.default_value is not None:
+                    out[p.name] = p.default_value
+                continue
+            ok, why = p.validate(given[p.name])
+            if not ok:
+                raise ValueError(f"tile '{self.id}', {p.name!r}: {why}")
+            out[p.name] = given[p.name]
+        return out
+
+
+@dataclass
+class TileButton:
+    """A button on a tile (P1): a tap runs ``callback``, a ``@callback`` on the same command,
+    with ``data``, as the person who tapped. Its result refreshes the tile."""
+
+    __forge_hints__ = {
+        "role": "A button on a board tile; a tap runs a @callback on the same command, as the person who tapped",
+        "constructor": "TileButton(id, label, callback, data={}, sublabel=None, kind=None)",
+        "example": 'TileButton(id="add-milk", label="Add milk", callback="add_item", data={"item": "milk"})',
+        "tips": ["At most 2 per tile", "callback must name a @callback method on this command", "The callback's result refreshes the tile"],
+    }
+
+    id: str
+    label: str
+    callback: str
+    data: dict[str, Any] = field(default_factory=dict)
+    sublabel: str | None = None
+    kind: str | None = None
+
+    def __post_init__(self) -> None:
+        if not str(self.id).strip() or not str(self.label).strip() or not str(self.callback).strip():
+            raise ValueError("TileButton needs an id, a label and a callback")
+        if not isinstance(self.data, dict):
+            raise ValueError(f"TileButton '{self.id}': data must be a dict")
+
+    def to_dict(self, command_name: str) -> dict[str, Any]:
+        """The ``interactive_elements`` entry a notification button uses."""
+        d: dict[str, Any] = {
+            "id": self.id,
+            "label": self.label,
+            "command": command_name,
+            "callback": self.callback,
+            "data": dict(self.data),
+            "navigation_type": "stack",
+        }
+        if self.sublabel:
+            d["sublabel"] = self.sublabel
+        if self.kind:
+            d["kind"] = self.kind
+        return d
+
+
+@dataclass
+class TileRow:
+    """One row of a :class:`ListTile`, like a data-browser row (``RecordSummary``)."""
+
+    __forge_hints__ = {
+        "role": "One row of a ListTile",
+        "constructor": "TileRow(title, subtitle=None, icon=None)",
+        "tips": ["icon is a MaterialCommunityIcons name"],
+    }
+
+    title: str
+    subtitle: str | None = None
+    icon: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"title": self.title}
+        if self.subtitle:
+            d["subtitle"] = self.subtitle
+        if self.icon:
+            d["icon"] = self.icon
+        return d
+
+
+@dataclass
+class ValueTile:
+    """One large value with a label: "72°" / "Sunny", "3" / "packages arriving".
+    Icons are MaterialCommunityIcons names, as for buttons and ``RecordSummary``."""
+
+    __forge_hints__ = {
+        "role": "tile_data result for a 'value' tile: one large value with a label",
+        "constructor": "ValueTile(value, label, icon=None, detail=None, buttons=[])",
+        "example": 'ValueTile(value="72°", label="Sunny", icon="weather-sunny", detail="H 78 · L 61")',
+        "tips": ["Keep value short (a number, a temperature)", "icon is a MaterialCommunityIcons name"],
+    }
+
+    value: str
+    label: str
+    icon: str | None = None
+    detail: str | None = None
+    buttons: list[TileButton] = field(default_factory=list)
+    shape: TileShape = field(default="value", init=False)
+
+    def _body(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"value": str(self.value), "label": self.label}
+        if self.icon:
+            d["icon"] = self.icon
+        if self.detail:
+            d["detail"] = self.detail
+        return d
+
+
+@dataclass
+class ListTile:
+    """Up to five rows; more are counted as "and N more" (``more``, added to any rows beyond
+    five)."""
+
+    __forge_hints__ = {
+        "role": "tile_data result for a 'list' tile: up to 5 rows and an 'and N more'",
+        "constructor": "ListTile(rows, more=0, empty=None, buttons=[])",
+        "example": 'ListTile(rows=[TileRow("Dentist", "2:30 PM", "calendar")], empty="Nothing today")',
+        "tips": ["Rows past 5 are counted into more automatically", "empty is shown when rows is empty"],
+    }
+
+    rows: list[TileRow]
+    more: int = 0
+    empty: str | None = None  # shown when there are no rows ("Nothing today")
+    buttons: list[TileButton] = field(default_factory=list)
+    shape: TileShape = field(default="list", init=False)
+
+    def _body(self) -> dict[str, Any]:
+        if self.more < 0:
+            raise ValueError("ListTile more must not be negative")
+        d: dict[str, Any] = {
+            "rows": [r.to_dict() for r in self.rows[:TILE_LIST_ROWS]],
+            "more": self.more + max(0, len(self.rows) - TILE_LIST_ROWS),
+        }
+        if self.empty:
+            d["empty"] = self.empty
+        return d
+
+
+@dataclass
+class StatusTile:
+    """A status line with an optional progress (0–1) or countdown: "Dryer", "12 min left".
+    A countdown is ``ends_at``, a timezone-aware time, so the app counts down without asking
+    again, and asks once when it reaches zero (P5)."""
+
+    __forge_hints__ = {
+        "role": "tile_data result for a 'status' tile: a status line with a progress or a countdown",
+        "constructor": "StatusTile(title, status, icon=None, progress=None, ends_at=None, buttons=[])",
+        "example": 'StatusTile(title="Dryer", status="Drying", icon="tumble-dryer", ends_at=datetime.now(timezone.utc) + timedelta(minutes=12))',
+        "tips": ["progress is 0-1; ends_at is a timezone-aware datetime; give one or neither", "With ends_at the app counts down itself and asks again at zero"],
+    }
+
+    title: str
+    status: str
+    icon: str | None = None
+    progress: float | None = None
+    ends_at: datetime | None = None
+    buttons: list[TileButton] = field(default_factory=list)
+    shape: TileShape = field(default="status", init=False)
+
+    def _body(self) -> dict[str, Any]:
+        if self.progress is not None and self.ends_at is not None:
+            raise ValueError("StatusTile takes a progress or an ends_at, not both")
+        d: dict[str, Any] = {"title": self.title, "status": self.status}
+        if self.icon:
+            d["icon"] = self.icon
+        if self.progress is not None:
+            p = float(self.progress)
+            if not 0.0 <= p <= 1.0:
+                raise ValueError(f"StatusTile progress must be between 0 and 1, not {p}")
+            d["progress"] = p
+        if self.ends_at is not None:
+            if self.ends_at.tzinfo is None:
+                raise ValueError("StatusTile ends_at must be timezone-aware")
+            d["ends_at"] = self.ends_at.isoformat()
+        return d
+
+
+@dataclass
+class TileNotice:
+    """A note in place of the tile's data, for any shape: "Connect your calendar to see your
+    events" for a viewer without the account (P2), or "No forecast for that place"."""
+
+    __forge_hints__ = {
+        "role": "tile_data result in place of data: a short note, for any tile shape",
+        "constructor": "TileNotice(message, buttons=[])",
+        "example": 'TileNotice("Connect your calendar to see your events")',
+        "tips": ["Use it when a personal tile's viewer has not connected the account; never show another member's data"],
+    }
+
+    message: str
+    buttons: list[TileButton] = field(default_factory=list)
+    shape: None = field(default=None, init=False)
+
+
+TileData = Union[ValueTile, ListTile, StatusTile, TileNotice]
+
+
+def tile_data_to_dict(tile: BoardTile, data: TileData, command_name: str, callbacks: set[str]) -> dict[str, Any]:
+    """The wire form of ``data`` for ``tile``, checked: its shape is the tile's, at most two
+    buttons, each naming one of ``callbacks``. Raises ``ValueError`` otherwise."""
+    if not isinstance(data, (ValueTile, ListTile, StatusTile, TileNotice)):
+        raise ValueError(f"tile '{tile.id}': tile_data returned {type(data).__name__}, not tile data")
+    if len(data.buttons) > TILE_MAX_BUTTONS:
+        raise ValueError(f"tile '{tile.id}': at most {TILE_MAX_BUTTONS} buttons, not {len(data.buttons)}")
+    ids = [b.id for b in data.buttons]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"tile '{tile.id}': button ids repeat")
+    for b in data.buttons:
+        if b.callback not in callbacks:
+            raise ValueError(f"tile '{tile.id}': button '{b.id}' names no @callback {b.callback!r} on '{command_name}'")
+    buttons = [b.to_dict(command_name) for b in data.buttons]
+    if isinstance(data, TileNotice):
+        if not str(data.message).strip():
+            raise ValueError(f"tile '{tile.id}': a TileNotice needs a message")
+        return {"shape": tile.shape, "notice": data.message, "buttons": buttons}
+    if data.shape != tile.shape:
+        raise ValueError(f"tile '{tile.id}' is a {tile.shape} tile; tile_data returned a {data.shape}")
+    return {"shape": data.shape, **data._body(), "buttons": buttons}

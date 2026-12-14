@@ -16,6 +16,7 @@ pip install -e ../jarvis-command-sdk
 | Interface | Module | Purpose |
 |-----------|--------|---------|
 | `IJarvisCommand` | `command.py` | Voice command (the original plugin type) |
+| `BoardTile` + `tile_data` | `board_tiles.py` | Optional on `IJarvisCommand`: tiles for the home screen's boards (data in core-owned shapes) |
 | `IJarvisMusicCommand` | `music.py` | A command that plays audio: reports `PlaybackState`, takes transport controls |
 | `IJarvisAgent` | `agent.py` | Background agent (scheduled data collection) |
 | `IJarvisDaemon` | `daemon.py` | Long-running daemon: started once, kept running and restarted by the node (a held connection) |
@@ -69,6 +70,9 @@ AuthenticationConfig, IJarvisButton, JarvisPackage
 ContextOperation, ContextResult
 CALL_CONTEXT, CallContextField, TIER_IF_ASKED, TIER_STATE, call_context_operation, call_context_result
 CHECKIN_ITEMS, CHECKIN_MAX_ITEMS, CheckinItem, checkin_items_operation, checkin_items_result
+
+# Board tiles (jarvis-server docs/PACKAGE-TILES.md)
+BoardTile, TileButton, TileRow, ValueTile, ListTile, StatusTile, TileNotice, TileData, TILE_SHAPE_SIZES
 
 # Music commands (jarvis-server docs/agent/PLAYBACK.md)
 IJarvisMusicCommand, PlaybackState, PlaybackArtwork, PlaybackBackend, set_playback_backend, get_playback_backend
@@ -467,6 +471,58 @@ private call details, at most 3) and the user taps to run one through the normal
 dispatcher. `None` (the default) never offers it; 1-200 chars when set. The wire form carries the
 key only when set. Only commands with **Share with phone calls** on are considered. Design:
 jarvis-server `docs/cc/phone-followups.md`.
+
+## Board tiles (`board_tiles`, `tile_data`)
+
+A command can offer tiles for the home screen's boards (jarvis-server `docs/PACKAGE-TILES.md`):
+a forecast, today's events, the shopping list, "Dryer: 12 min left". A tile sends **data in a
+shape core owns**; the web and the phone draw it. A package never draws UI.
+
+```python
+from jarvis_command_sdk import BoardTile, ListTile, TileRow, TileButton, TileNotice, JarvisParameter, callback
+
+class Shopping(IJarvisCommand):
+    @property
+    def board_tiles(self):
+        return [BoardTile(id="items", title="Shopping list", shape="list", description="What's on a list",
+                          params=[JarvisParameter("list_name", "string", default="Groceries")],
+                          refresh_seconds=300)]
+
+    def tile_data(self, tile_id, params, request_info):          # read-only
+        items = self._items(params["list_name"])
+        return ListTile(rows=[TileRow(i.name, i.note) for i in items], empty="Nothing to buy",
+                        buttons=[TileButton(id="add-milk", label="Add milk", callback="add_item", data={"item": "milk"})])
+
+    @callback("add_item")
+    def add_item(self, data, request_info): ...
+```
+
+| Shape | Data class | Sizes (first is the default) |
+| --- | --- | --- |
+| `value` | `ValueTile(value, label, icon=None, detail=None)` | small, wide |
+| `list` | `ListTile(rows, more=0, empty=None)`, `TileRow(title, subtitle=None, icon=None)`; rows past 5 count into `more` | wide, large |
+| `status` | `StatusTile(title, status, icon=None, progress=None, ends_at=None)`; `progress` 0–1 **or** a timezone-aware `ends_at` (the app counts down) | small, wide |
+| any | `TileNotice(message)` in place of data ("Connect your calendar") | |
+
+- **Declaration** (`BoardTile`): `id` (1–40 of `a-z0-9_-`, stable: boards store
+  `<command_name>.<id>`), `title`, `description` (for the board builder), `shape`, `sizes`
+  (default: all the shape allows), `scope` (`household`, or `personal`: each viewer's own data,
+  `tile_data` gets the viewer's `request_info`), `params` (`JarvisParameter`; `enum_values` are the
+  builder's choices), `refresh_seconds` (default 900, at least 60). Mistakes raise `ValueError`
+  at construction.
+- **Buttons** (`TileButton`, at most 2) work like notification buttons: each names a `@callback`
+  on the same command and is sent as an `interactive_elements` entry (`navigation_type`
+  `stack`); a tap runs it as the person who tapped, and its result refreshes the tile.
+- **The node** calls `get_tile_data(tile_id, params, request_info)`: it checks the tile and its
+  params (required, enum, defaults filled), runs `tile_data` and checks the result (the tile's
+  shape, at most 2 buttons, real `@callback`s), returning the wire form `{shape, ...fields,
+  buttons}` or `{shape, notice, buttons}`. It raises `ValueError` for a mismatch; whatever
+  `tile_data` raises passes through. Either is the tile's error on the board.
+- **Advertised** in `get_command_schema()` as `board_tiles` (`BoardTile.to_dict()`), absent when
+  there are none. `get_board_tiles()` raises for a repeated id or tiles without a `tile_data`;
+  the schema only logs it and leaves the tiles out, so a broken declaration never takes the
+  command down with it.
+- Icons are MaterialCommunityIcons names, as for `IJarvisButton` and `RecordSummary`.
 
 ## Music commands (`IJarvisMusicCommand`)
 
