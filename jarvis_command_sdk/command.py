@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 
 from .auth import AuthStatus, MissingSecretsError, TokenBundle
 from .authentication import AuthenticationConfig
+from .board_tiles import BoardTile, TileData, tile_data_to_dict
 from .field_spec import FieldSpec
 from .image import ImageValidationError, coerce_images, image_tool_schema, is_image_param_type
 from .parameter import IJarvisParameter
@@ -221,6 +222,7 @@ class IJarvisCommand(ABC):
             "Override setup_guide to return Markdown with step-by-step instructions for getting API keys or enabling integrations — shown in the mobile app",
             "Optionally declare fast_path_patterns (list of FastPathPattern) to opt into LLM-bypass for deterministic phrasings; the default pre_route() iterates patterns and dispatches to the named handler method",
             "Decorate methods with @callback('name') to expose them as interactive-notification callbacks (tapped from rich inbox items in the mobile app); signature is (self, data: dict, request_info: RequestInformation) -> CommandResponse",
+            "Optionally offer board tiles: declare board_tiles (list of BoardTile) and implement tile_data(tile_id, params, request_info) returning a ValueTile, ListTile, StatusTile or TileNotice; packages send data in those shapes, never UI",
         ],
         "example_import": "from jarvis_command_sdk import IJarvisCommand, CommandResponse, JarvisParameter, JarvisSecret, CommandExample, RequestInformation",
     }
@@ -417,6 +419,60 @@ class IJarvisCommand(ABC):
         *listens for*.
         """
         return []
+
+    @property
+    def board_tiles(self) -> List[BoardTile]:
+        """Tiles this command offers for boards (jarvis-server ``docs/PACKAGE-TILES.md``).
+
+        Default ``[]``: none. Each :class:`BoardTile` names its shape (``value``, ``list`` or
+        ``status``), the sizes it may take, whether its data is the household's or each
+        viewer's own, its params and how long its data stays fresh. Implement
+        :meth:`tile_data` to return the data. The declaration is checked when the command is
+        advertised (:meth:`get_board_tiles`), so a mistake shows up at load, not on a board.
+        """
+        return []
+
+    def tile_data(self, tile_id: str, params: Dict[str, Any], request_info: RequestInformation) -> TileData:
+        """The data for one of :attr:`board_tiles`: a ``ValueTile``, ``ListTile`` or
+        ``StatusTile`` of the tile's shape, or a ``TileNotice`` ("Connect your calendar").
+
+        ``params`` are the board's settings for the tile, already checked and with defaults.
+        A ``personal`` tile gets the viewer's ``request_info`` and must return only the
+        viewer's data. Read-only: change nothing here; buttons (``TileButton``) do that. Raise
+        to report a failure; the board shows the tile's error.
+        """
+        raise NotImplementedError(f"{self.command_name} offers board tiles but does not implement tile_data")
+
+    def get_board_tiles(self) -> Dict[str, BoardTile]:
+        """``{tile_id: BoardTile}`` for :attr:`board_tiles`, rejecting a repeated id
+        (``ValueError``). A declaration that offers tiles must also implement
+        :meth:`tile_data`."""
+        declared = _coerce_declared_list(self.board_tiles, self.command_name, "board_tiles")
+        result: Dict[str, BoardTile] = {}
+        for tile in declared:
+            if not isinstance(tile, BoardTile):
+                raise ValueError(f"Command '{self.command_name}': board_tiles holds a {type(tile).__name__}, not a BoardTile")
+            if tile.id in result:
+                raise ValueError(f"Command '{self.command_name}' declares the board tile '{tile.id}' more than once")
+            result[tile.id] = tile
+        if result and type(self).tile_data is IJarvisCommand.tile_data:
+            raise ValueError(f"Command '{self.command_name}' declares board tiles but does not implement tile_data")
+        return result
+
+    def get_tile_data(self, tile_id: str, params: Optional[Dict[str, Any]], request_info: RequestInformation) -> Dict[str, Any]:
+        """What the node calls for a board tile: checks the tile and its params, runs
+        :meth:`tile_data`, and returns the checked wire form (the shape's fields, ``buttons``
+        as ``interactive_elements`` entries naming this command's ``@callback``s). Raises
+        ``ValueError`` for an unknown tile, bad params or data that doesn't fit the tile;
+        whatever ``tile_data`` raises passes through. The node reports either as the tile's
+        error."""
+        tiles = self.get_board_tiles()
+        tile = tiles.get(tile_id)
+        if tile is None:
+            raise ValueError(f"Command '{self.command_name}' has no board tile '{tile_id}'")
+        checked = tile.check_params(params)
+        data = self.tile_data(tile_id, checked, request_info)
+        return tile_data_to_dict(tile, data, self.command_name, set(self.get_callbacks().keys()))
 
     def get_proposable_actions(self) -> Dict[str, ProposableAction]:
         """Return ``{callback_name: ProposableAction}`` for declared actions,
@@ -956,6 +1012,18 @@ class IJarvisCommand(ABC):
         )
         if listening:
             schema["listening_signal_types"] = listening  # already a fresh list
+
+        # Board tiles (PACKAGE-TILES.md P4): jarvisd keeps the last advertisement per node, so
+        # boards can name a tile while its node is offline.
+        # A broken declaration loses only the tiles, never the command (get_board_tiles raises
+        # for the Pantry review and tests).
+        try:
+            tiles = self.get_board_tiles()
+        except Exception as e:
+            logger.warning("Command '%s' board_tiles: %s; advertising no tiles.", self.command_name, e)
+            tiles = {}
+        if tiles:
+            schema["board_tiles"] = [t.to_dict() for t in tiles.values()]
 
         return schema
 

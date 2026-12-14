@@ -16,6 +16,17 @@ from .command import (
 )
 from .field_spec import FieldSpec
 from .proposable import ProposableAction, BlastTier
+from .board_tiles import (
+    BoardTile,
+    TileButton,
+    TileRow,
+    ValueTile,
+    ListTile,
+    StatusTile,
+    TileNotice,
+    TileData,
+    TILE_SHAPE_SIZES,
+)
 from .record_summary import DataBrowserMode, RecordSummary
 from .context_provider import (
     CALL_CONTEXT,
@@ -172,6 +183,15 @@ __all__ = [
     "FieldSpec",
     # Proposable actions (agent proposes command → confirm card)
     "ProposableAction",
+    "BoardTile",
+    "TileButton",
+    "TileRow",
+    "ValueTile",
+    "ListTile",
+    "StatusTile",
+    "TileNotice",
+    "TileData",
+    "TILE_SHAPE_SIZES",
     "BlastTier",
     "RecordSummary",
     "ContextOperation",
@@ -348,4 +368,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.24.0"
+__version__ = "0.25.0"
