@@ -250,3 +250,40 @@ def test_the_forge_spec_documents_the_tile_types():
     spec = str(generate_spec())
     for name in ("BoardTile", "TileButton", "ValueTile", "ListTile", "StatusTile", "TileNotice", "TileRow"):
         assert name in spec
+
+
+# ── preview (the store's sample) ────────────────────────────────────────────
+
+
+class Previewed(Shopping):
+    def __init__(self, preview, shape="value"):
+        super().__init__()
+        self.preview, self.shape = preview, shape
+
+    @property
+    def board_tiles(self):
+        return [BoardTile(id="t", title="T", shape=self.shape, preview=self.preview)]
+
+
+def test_a_preview_is_checked_and_given_in_its_wire_form():
+    cmd = Previewed(ValueTile(value="72°", label="Sunny", icon="weather-sunny"))
+    tile = cmd.get_board_tiles()["t"]
+    assert cmd.get_tile_preview(tile) == {"shape": "value", "value": "72°", "label": "Sunny",
+                                          "icon": "weather-sunny", "buttons": []}
+    assert "preview" not in tile.to_dict()  # never sent to boards
+
+
+def test_no_preview_is_none():
+    cmd = Shopping()
+    assert cmd.get_tile_preview(cmd.get_board_tiles()["items"]) is None
+
+
+@pytest.mark.parametrize("preview, shape, msg", [
+    (ListTile(rows=[]), "value", "is a value tile"),
+    (TileNotice("Connect"), "value", "not a TileNotice"),
+    (ValueTile(value="1", label="x", buttons=[TileButton(id="b", label="B", callback="nope")]), "value", "no @callback"),
+    ("72°", "value", "not tile data"),
+])
+def test_a_bad_preview_fails_the_declaration(preview, shape, msg):
+    with pytest.raises(ValueError, match=msg):
+        Previewed(preview, shape).get_board_tiles()

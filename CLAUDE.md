@@ -522,6 +522,11 @@ class Shopping(IJarvisCommand):
   there are none. `get_board_tiles()` raises for a repeated id or tiles without a `tile_data`;
   the schema only logs it and leaves the tiles out, so a broken declaration never takes the
   command down with it.
+- **Preview** (0.26.0): `BoardTile(preview=ValueTile(...))` is sample data of the tile's shape for
+  the store's listing. Pantry reviews offline, so it can't call `tile_data`; it shows this instead.
+  `get_board_tiles()` checks it like `tile_data`'s result (shape, buttons naming real `@callback`s;
+  a `TileNotice` is refused) and `get_tile_preview(tile)` gives its wire form. It is never in
+  `to_dict()`, so boards and jarvisd never see it.
 - Icons are MaterialCommunityIcons names, as for `IJarvisButton` and `RecordSummary`.
 
 ## Music commands (`IJarvisMusicCommand`)
