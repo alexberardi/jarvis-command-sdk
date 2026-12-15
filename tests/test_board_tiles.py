@@ -287,3 +287,27 @@ def test_no_preview_is_none():
 def test_a_bad_preview_fails_the_declaration(preview, shape, msg):
     with pytest.raises(ValueError, match=msg):
         Previewed(preview, shape).get_board_tiles()
+
+
+def test_a_row_carries_its_own_buttons():
+    cmd = Shopping()
+    bought = TileButton(id="bought", label="Bought", callback="add_item", data={"item": "milk"})
+    cmd.returns = ListTile(rows=[TileRow("Milk", buttons=[bought]), TileRow("Eggs")])
+    out = cmd.get_tile_data("items", {}, _req())
+    assert out["rows"][0]["buttons"] == [{"id": "bought", "label": "Bought", "command": "shopping", "callback": "add_item",
+                                          "data": {"item": "milk"}, "navigation_type": "stack"}]
+    assert "buttons" not in out["rows"][1]
+    assert out["buttons"] == []
+
+
+@pytest.mark.parametrize("buttons, msg", [
+    ([TileButton(id=str(i), label="b", callback="add_item") for i in range(3)], "row 'Milk': at most 2"),
+    ([TileButton(id="b", label="b", callback="add_item")] * 2, "row 'Milk': button ids repeat"),
+    ([TileButton(id="b", label="b", callback="delete_everything")], "row 'Milk': button 'b' names no @callback"),
+    (["not a button"], "not a TileButton"),
+])
+def test_a_rows_buttons_are_checked_as_the_tiles_are(buttons, msg):
+    cmd = Shopping()
+    cmd.returns = ListTile(rows=[TileRow("Milk", buttons=buttons)])
+    with pytest.raises(ValueError, match=msg):
+        cmd.get_tile_data("items", {}, _req())
