@@ -51,9 +51,12 @@ _log = logging.getLogger(__name__)
 # The states a source can report (the device catalogue's media_player values).
 PLAYBACK_STATES: tuple[str, ...] = ("playing", "paused", "idle")
 
-# The closed set of transport actions. Clients show only the ones a source lists.
+# The closed set of transport actions. Clients show only the ones a source lists. stop and
+# snooze are a ringing source's (an alarm, jarvis-server ALARMS.md D14): the apps show them as
+# labelled buttons, and the voice playback tool doesn't offer them.
 PLAYBACK_ACTIONS: tuple[str, ...] = (
     "play", "pause", "next", "previous", "seek", "volume", "shuffle", "repeat", "like",
+    "stop", "snooze",
 )
 
 REPEAT_MODES: tuple[str, ...] = ("off", "all", "one")
