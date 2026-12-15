@@ -162,6 +162,12 @@ def test_state_rejects_unknown_state_and_actions():
         PlaybackState(state="playing", repeat="sometimes")
 
 
+def test_ringing_source_actions():
+    # An alarm-like source offers stop and snooze instead of transport controls (0.29.0).
+    st = PlaybackState(state="playing", media_title="School run", actions=("stop", "snooze"))
+    assert st.to_dict()["actions"] == ["stop", "snooze"]
+
+
 def test_state_clamps_volume_and_dedupes_actions():
     assert PlaybackState(state="playing", volume=150).volume == 100
     assert PlaybackState(state="playing", volume=-5).volume == 0

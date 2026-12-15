@@ -553,7 +553,8 @@ playback plan (`docs/agent/PLAYBACK.md`): one now-playing state per node, any pr
 - **The sync rule:** `playback_status()` reads the player every time; `playback_control()` returns
   the state read back afterwards, never the state asked for.
 - **Closed sets:** `PLAYBACK_STATES` (`playing`, `paused`, `idle`), `PLAYBACK_ACTIONS` (`play`, `pause`,
-  `next`, `previous`, `seek`, `volume`, `shuffle`, `repeat`, `like`), `REPEAT_MODES`. `PlaybackState`
+  `next`, `previous`, `seek`, `volume`, `shuffle`, `repeat`, `like`, and since 0.29.0 `stop` and `snooze` for a
+  ringing source such as an alarm, shown as labelled buttons; jarvisd accepts them from 2026-12-15), `REPEAT_MODES`. `PlaybackState`
   raises ValueError outside them and clamps `volume` to 0–100. Field names follow the device
   catalogue's `media_player` type. `to_dict()` omits optional fields that are None. Extending a set
   is a wire change for jarvisd and the apps.
