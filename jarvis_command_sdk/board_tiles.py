@@ -192,24 +192,29 @@ class TileButton:
 
 @dataclass
 class TileRow:
-    """One row of a :class:`ListTile`, like a data-browser row (``RecordSummary``)."""
+    """One row of a :class:`ListTile`, like a data-browser row (``RecordSummary``), with up to
+    two buttons of its own (B3): "Bought" on a shopping item."""
 
     __forge_hints__ = {
         "role": "One row of a ListTile",
-        "constructor": "TileRow(title, subtitle=None, icon=None)",
-        "tips": ["icon is a MaterialCommunityIcons name"],
+        "constructor": "TileRow(title, subtitle=None, icon=None, buttons=[])",
+        "example": 'TileRow("Milk", buttons=[TileButton(id="bought-milk", label="Bought", callback="check_off", data={"item": "milk"})])',
+        "tips": ["icon is a MaterialCommunityIcons name", "At most 2 buttons per row; each names a @callback on this command"],
     }
 
     title: str
     subtitle: str | None = None
     icon: str | None = None
+    buttons: list[TileButton] = field(default_factory=list)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, command_name: str = "") -> dict[str, Any]:
         d: dict[str, Any] = {"title": self.title}
         if self.subtitle:
             d["subtitle"] = self.subtitle
         if self.icon:
             d["icon"] = self.icon
+        if self.buttons:
+            d["buttons"] = [b.to_dict(command_name) for b in self.buttons]
         return d
 
 
@@ -232,7 +237,7 @@ class ValueTile:
     buttons: list[TileButton] = field(default_factory=list)
     shape: TileShape = field(default="value", init=False)
 
-    def _body(self) -> dict[str, Any]:
+    def _body(self, command_name: str = "") -> dict[str, Any]:
         d: dict[str, Any] = {"value": str(self.value), "label": self.label}
         if self.icon:
             d["icon"] = self.icon
@@ -259,11 +264,11 @@ class ListTile:
     buttons: list[TileButton] = field(default_factory=list)
     shape: TileShape = field(default="list", init=False)
 
-    def _body(self) -> dict[str, Any]:
+    def _body(self, command_name: str = "") -> dict[str, Any]:
         if self.more < 0:
             raise ValueError("ListTile more must not be negative")
         d: dict[str, Any] = {
-            "rows": [r.to_dict() for r in self.rows[:TILE_LIST_ROWS]],
+            "rows": [r.to_dict(command_name) for r in self.rows[:TILE_LIST_ROWS]],
             "more": self.more + max(0, len(self.rows) - TILE_LIST_ROWS),
         }
         if self.empty:
@@ -292,7 +297,7 @@ class StatusTile:
     buttons: list[TileButton] = field(default_factory=list)
     shape: TileShape = field(default="status", init=False)
 
-    def _body(self) -> dict[str, Any]:
+    def _body(self, command_name: str = "") -> dict[str, Any]:
         if self.progress is not None and self.ends_at is not None:
             raise ValueError("StatusTile takes a progress or an ends_at, not both")
         d: dict[str, Any] = {"title": self.title, "status": self.status}
@@ -335,14 +340,10 @@ def tile_data_to_dict(tile: BoardTile, data: TileData, command_name: str, callba
     buttons, each naming one of ``callbacks``. Raises ``ValueError`` otherwise."""
     if not isinstance(data, (ValueTile, ListTile, StatusTile, TileNotice)):
         raise ValueError(f"tile '{tile.id}': tile_data returned {type(data).__name__}, not tile data")
-    if len(data.buttons) > TILE_MAX_BUTTONS:
-        raise ValueError(f"tile '{tile.id}': at most {TILE_MAX_BUTTONS} buttons, not {len(data.buttons)}")
-    ids = [b.id for b in data.buttons]
-    if len(set(ids)) != len(ids):
-        raise ValueError(f"tile '{tile.id}': button ids repeat")
-    for b in data.buttons:
-        if b.callback not in callbacks:
-            raise ValueError(f"tile '{tile.id}': button '{b.id}' names no @callback {b.callback!r} on '{command_name}'")
+    _check_buttons(tile, data.buttons, "", command_name, callbacks)
+    if isinstance(data, ListTile):
+        for r in data.rows[:TILE_LIST_ROWS]:
+            _check_buttons(tile, r.buttons, f"row {r.title!r}: ", command_name, callbacks)
     buttons = [b.to_dict(command_name) for b in data.buttons]
     if isinstance(data, TileNotice):
         if not str(data.message).strip():
@@ -350,4 +351,19 @@ def tile_data_to_dict(tile: BoardTile, data: TileData, command_name: str, callba
         return {"shape": tile.shape, "notice": data.message, "buttons": buttons}
     if data.shape != tile.shape:
         raise ValueError(f"tile '{tile.id}' is a {tile.shape} tile; tile_data returned a {data.shape}")
-    return {"shape": data.shape, **data._body(), "buttons": buttons}
+    return {"shape": data.shape, **data._body(command_name), "buttons": buttons}
+
+
+def _check_buttons(tile: BoardTile, buttons: list[TileButton], where: str, command_name: str, callbacks: set[str]) -> None:
+    """At most two, unique ids, each naming one of ``callbacks`` (a tile's, or one row's: B3)."""
+    if len(buttons) > TILE_MAX_BUTTONS:
+        raise ValueError(f"tile '{tile.id}': {where}at most {TILE_MAX_BUTTONS} buttons, not {len(buttons)}")
+    for b in buttons:
+        if not isinstance(b, TileButton):
+            raise ValueError(f"tile '{tile.id}': {where}a button is {type(b).__name__}, not a TileButton")
+    ids = [b.id for b in buttons]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"tile '{tile.id}': {where}button ids repeat")
+    for b in buttons:
+        if b.callback not in callbacks:
+            raise ValueError(f"tile '{tile.id}': {where}button '{b.id}' names no @callback {b.callback!r} on '{command_name}'")

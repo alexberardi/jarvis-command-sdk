@@ -500,7 +500,7 @@ class Shopping(IJarvisCommand):
 | Shape | Data class | Sizes (first is the default) |
 | --- | --- | --- |
 | `value` | `ValueTile(value, label, icon=None, detail=None)` | small, wide |
-| `list` | `ListTile(rows, more=0, empty=None)`, `TileRow(title, subtitle=None, icon=None)`; rows past 5 count into `more` | wide, large |
+| `list` | `ListTile(rows, more=0, empty=None)`, `TileRow(title, subtitle=None, icon=None, buttons=[])`; rows past 5 count into `more` | wide, large |
 | `status` | `StatusTile(title, status, icon=None, progress=None, ends_at=None)`; `progress` 0–1 **or** a timezone-aware `ends_at` (the app counts down) | small, wide |
 | any | `TileNotice(message)` in place of data ("Connect your calendar") | |
 
@@ -513,6 +513,8 @@ class Shopping(IJarvisCommand):
 - **Buttons** (`TileButton`, at most 2) work like notification buttons: each names a `@callback`
   on the same command and is sent as an `interactive_elements` entry (`navigation_type`
   `stack`); a tap runs it as the person who tapped, and its result refreshes the tile.
+- **Row buttons** (0.27.0): a `TileRow` may carry up to 2 `TileButton`s of its own ("Bought" on a
+  shopping item), checked as the tile's are and sent as the row's `buttons` (omitted when none).
 - **The node** calls `get_tile_data(tile_id, params, request_info)`: it checks the tile and its
   params (required, enum, defaults filled), runs `tile_data` and checks the result (the tile's
   shape, at most 2 buttons, real `@callback`s), returning the wire form `{shape, ...fields,
