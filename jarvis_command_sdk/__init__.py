@@ -26,6 +26,9 @@ from .board_tiles import (
     TileNotice,
     TileData,
     TILE_SHAPE_SIZES,
+    TilesBackend,
+    set_tiles_backend,
+    tiles_changed,
 )
 from .record_summary import DataBrowserMode, RecordSummary
 from .context_provider import (
@@ -192,6 +195,9 @@ __all__ = [
     "TileNotice",
     "TileData",
     "TILE_SHAPE_SIZES",
+    "TilesBackend",
+    "set_tiles_backend",
+    "tiles_changed",
     "BlastTier",
     "RecordSummary",
     "ContextOperation",
@@ -368,4 +374,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.27.0"
+__version__ = "0.28.0"

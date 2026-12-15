@@ -443,6 +443,18 @@ class IJarvisCommand(ABC):
         """
         raise NotImplementedError(f"{self.command_name} offers board tiles but does not implement tile_data")
 
+    def tiles_changed(self) -> None:
+        """Say this command's board tiles may show something new, so the boards showing them
+        catch up within seconds (jarvis-server ``docs/PACKAGE-TILES.md`` P9).
+
+        A run of the command (a voice turn, a fast path, a routine step) already says so; call
+        this when the data changes otherwise: a background agent noticing the dryer finished, a
+        delivery arriving. Never raises; without a node it does nothing.
+        """
+        from .board_tiles import tiles_changed
+
+        tiles_changed(self.command_name)
+
     def get_board_tiles(self) -> Dict[str, BoardTile]:
         """``{tile_id: BoardTile}`` for :attr:`board_tiles`, rejecting a repeated id
         (``ValueError``). A declaration that offers tiles must also implement

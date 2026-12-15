@@ -19,12 +19,49 @@ who hasn't connected the account gets a :class:`TileNotice` ("Connect your calen
 
 from __future__ import annotations
 
+import logging
 import re
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal, Union
 
 from .parameter import JarvisParameter
+
+_log = logging.getLogger(__name__)
+
+
+class TilesBackend(ABC):
+    """The node runtime's side of :func:`tiles_changed`: tells jarvisd the command's tiles may
+    show something new."""
+
+    @abstractmethod
+    def tiles_changed(self, command_name: str) -> None: ...
+
+
+_tiles_backend: "TilesBackend | None" = None
+
+
+def set_tiles_backend(backend: "TilesBackend | None") -> None:
+    """Register the node runtime's tiles backend. Called once by the node runtime."""
+    global _tiles_backend
+    _tiles_backend = backend
+
+
+def tiles_changed(command_name: str) -> None:
+    """Say that ``command_name``'s board tiles may show something new (PACKAGE-TILES.md P9).
+
+    The node tells jarvisd, which fetches the tiles someone is looking at within seconds instead
+    of at their refresh time. Call it when the data changes outside one of the command's own
+    runs (a run already says so): the dryer finishing, a delivery arriving. Never raises; without
+    a node runtime (tests, Pantry review) it does nothing.
+    """
+    if _tiles_backend is None:
+        return
+    try:
+        _tiles_backend.tiles_changed(command_name)
+    except Exception as e:  # best effort: the tile still refreshes at its refresh time
+        _log.warning("tiles_changed %s: tiles backend failed: %s", command_name, e)
 
 TileShape = Literal["value", "list", "status"]
 TileScope = Literal["household", "personal"]

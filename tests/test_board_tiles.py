@@ -311,3 +311,28 @@ def test_a_rows_buttons_are_checked_as_the_tiles_are(buttons, msg):
     cmd.returns = ListTile(rows=[TileRow("Milk", buttons=buttons)])
     with pytest.raises(ValueError, match=msg):
         cmd.get_tile_data("items", {}, _req())
+
+
+def test_tiles_changed_reaches_the_backend_and_never_raises():
+    from jarvis_command_sdk import TilesBackend, set_tiles_backend, tiles_changed
+
+    heard = []
+
+    class Recording(TilesBackend):
+        def tiles_changed(self, command_name):
+            heard.append(command_name)
+
+    class Broken(TilesBackend):
+        def tiles_changed(self, command_name):
+            raise RuntimeError("pipe closed")
+
+    try:
+        tiles_changed("laundry")  # no backend: nothing
+        set_tiles_backend(Recording())
+        tiles_changed("laundry")
+        Shopping().tiles_changed()
+        assert heard == ["laundry", "shopping"]
+        set_tiles_backend(Broken())
+        tiles_changed("laundry")  # logged, not raised
+    finally:
+        set_tiles_backend(None)
