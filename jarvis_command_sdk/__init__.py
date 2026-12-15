@@ -23,6 +23,8 @@ from .board_tiles import (
     ValueTile,
     ListTile,
     StatusTile,
+    ChartTile,
+    ChartSeries,
     TileNotice,
     TileData,
     TILE_SHAPE_SIZES,
@@ -192,6 +194,8 @@ __all__ = [
     "ValueTile",
     "ListTile",
     "StatusTile",
+    "ChartTile",
+    "ChartSeries",
     "TileNotice",
     "TileData",
     "TILE_SHAPE_SIZES",
@@ -374,4 +378,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.29.0"
+__version__ = "0.30.0"
