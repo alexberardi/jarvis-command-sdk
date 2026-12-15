@@ -515,6 +515,11 @@ class Shopping(IJarvisCommand):
   `stack`); a tap runs it as the person who tapped, and its result refreshes the tile.
 - **Row buttons** (0.27.0): a `TileRow` may carry up to 2 `TileButton`s of its own ("Bought" on a
   shopping item), checked as the tile's are and sent as the row's `buttons` (omitted when none).
+- **Tiles changed** (0.28.0): `self.tiles_changed()` (or `tiles_changed(command_name)`) tells the
+  node, which tells jarvisd, that the command's tiles may show something new; boards someone is
+  looking at fetch them within seconds instead of at `refresh_seconds`. A run of the command
+  already says so; call it for changes from elsewhere (a background agent, a webhook). Never
+  raises; a no-op without a node runtime (`set_tiles_backend`).
 - **The node** calls `get_tile_data(tile_id, params, request_info)`: it checks the tile and its
   params (required, enum, defaults filled), runs `tile_data` and checks the result (the tile's
   shape, at most 2 buttons, real `@callback`s), returning the wire form `{shape, ...fields,
