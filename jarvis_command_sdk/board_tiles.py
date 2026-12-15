@@ -2,14 +2,14 @@
 
 A command can offer tiles that people put on a board (jarvis-server
 ``docs/PACKAGE-TILES.md``): a forecast, today's events, the shopping list, "Dryer: 12 min left".
-A tile sends **data in a shape core owns** (``value``, ``list`` or ``status``); the web and the
-phone draw it. A package never draws its own UI.
+A tile sends **data in a shape core owns** (``value``, ``list``, ``status`` or ``chart``); the web
+and the phone draw it. A package never draws its own UI.
 
 Flow:
     command declares ``board_tiles``            → advertised in ``get_command_schema``
     a board shows the tile → the node calls ``get_tile_data(tile_id, params, request_info)``
     → the command's ``tile_data`` returns a :class:`ValueTile`, :class:`ListTile`,
-      :class:`StatusTile` or :class:`TileNotice` → its wire form goes to jarvisd, which caches it
+      :class:`StatusTile`, :class:`ChartTile` or :class:`TileNotice` → its wire form goes to jarvisd, which caches it
 
 Buttons on a tile work like notification buttons (P1): each names a ``@callback`` on the same
 command, and a tap runs it as the person who tapped. A personal tile (``scope="personal"``)
@@ -20,6 +20,7 @@ who hasn't connected the account gets a :class:`TileNotice` ("Connect your calen
 from __future__ import annotations
 
 import logging
+import math
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -63,7 +64,7 @@ def tiles_changed(command_name: str) -> None:
     except Exception as e:  # best effort: the tile still refreshes at its refresh time
         _log.warning("tiles_changed %s: tiles backend failed: %s", command_name, e)
 
-TileShape = Literal["value", "list", "status"]
+TileShape = Literal["value", "list", "status", "chart"]
 TileScope = Literal["household", "personal"]
 
 # The sizes each shape may take on a board, the first the default (PACKAGE-TILES.md P3).
@@ -71,11 +72,16 @@ TILE_SHAPE_SIZES: dict[str, list[str]] = {
     "value": ["small", "wide"],
     "list": ["wide", "large"],
     "status": ["small", "wide"],
+    "chart": ["wide", "large"],
 }
 TILE_MAX_BUTTONS = 2
 TILE_LIST_ROWS = 5
 TILE_REFRESH_DEFAULT = 15 * 60
 TILE_REFRESH_MIN = 60
+# Charts (jarvis-server docs/CHART-TILES.md C5, C7, C10): the kinds the apps draw, and the limits.
+CHART_KINDS = ("line", "bar")
+CHART_MAX_SERIES = 4
+CHART_MAX_POINTS = 500
 
 _TILE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 
@@ -89,15 +95,15 @@ class BoardTile:
             ``<command_name>.<id>``, so renaming it breaks boards that use it (P8).
         title: Shown in the builder and the add-tile list ("Forecast").
         description: One line for the board builder's model and catalog.
-        shape: ``value``, ``list`` or ``status`` (P3).
+        shape: ``value``, ``list``, ``status`` or ``chart`` (P3).
         sizes: The board sizes it may take; default every size its shape allows.
         scope: ``household`` (the same for everyone) or ``personal`` (each viewer's own, P2).
         params: Settings a board gives the tile (a location, a list name), as
             :class:`JarvisParameter`; ``enum_values`` become the builder's choices.
         refresh_seconds: How long its data stays fresh; jarvisd fetches again after that,
             only while someone is looking (P5). At least 60.
-        preview: Sample data for the store's listing (a :class:`ValueTile`, :class:`ListTile`
-            or :class:`StatusTile` of this shape), checked like ``tile_data``'s. Review runs
+        preview: Sample data for the store's listing (a :class:`ValueTile`, :class:`ListTile`,
+            :class:`StatusTile` or :class:`ChartTile` of this shape), checked like ``tile_data``'s. Review runs
             offline, so the store shows this rather than calling ``tile_data``. Never sent to
             boards.
     """
@@ -107,7 +113,7 @@ class BoardTile:
         "constructor": 'BoardTile(id, title, shape, description="", sizes=[], scope="household", params=[], refresh_seconds=900, preview=None)',
         "example": 'BoardTile(id="forecast", title="Forecast", shape="value", description="Today\'s weather for a place", params=[JarvisParameter("location", "string", required=True)], refresh_seconds=1800)',
         "tips": [
-            "shape is value, list or status; sizes default to every size the shape allows (value/status: small, wide; list: wide, large)",
+            "shape is value, list, status or chart; sizes default to every size the shape allows (value/status: small, wide; list/chart: wide, large)",
             "id is stable and lowercase: boards store '<command_name>.<id>', so renaming it breaks boards",
             "scope='personal' for data that belongs to one member (calendar, mail): tile_data then gets the viewer's request_info",
             "params are JarvisParameter; enum_values become the board builder's choices",
@@ -353,6 +359,78 @@ class StatusTile:
 
 
 @dataclass
+class ChartSeries:
+    """One line (or one set of bars) on a :class:`ChartTile`: a label and its points, each a
+    ``(time, value)`` pair. ``time`` is a timezone-aware datetime; ``value`` a number, or
+    ``None`` for no reading, which the chart draws as a gap, never a made-up value."""
+
+    __forge_hints__ = {
+        "role": "One series of a ChartTile: a label and (time, value) points",
+        "constructor": "ChartSeries(label, points)",
+        "example": 'ChartSeries("Temperature", [(datetime(2026, 12, 15, 9, tzinfo=timezone.utc), 41.5), ...])',
+        "tips": ["times are timezone-aware datetimes", "None as a value is a gap", f"At most {CHART_MAX_POINTS} points"],
+    }
+
+    label: str
+    points: list[tuple[datetime, float | None]]
+
+    def to_dict(self) -> dict[str, Any]:
+        if not str(self.label).strip():
+            raise ValueError("ChartSeries needs a label")
+        if len(self.points) > CHART_MAX_POINTS:
+            raise ValueError(f"ChartSeries {self.label!r}: at most {CHART_MAX_POINTS} points, not {len(self.points)}")
+        out: list[list[Any]] = []
+        for p in self.points:
+            if not isinstance(p, (tuple, list)) or len(p) != 2:
+                raise ValueError(f"ChartSeries {self.label!r}: a point is a (time, value) pair, not {p!r}")
+            t, v = p
+            if not isinstance(t, datetime) or t.tzinfo is None:
+                raise ValueError(f"ChartSeries {self.label!r}: point times must be timezone-aware datetimes, not {t!r}")
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)):
+                raise ValueError(f"ChartSeries {self.label!r}: a value is a finite number or None, not {v!r}")
+            out.append([int(t.timestamp() * 1000), None if v is None else float(v)])
+        out.sort(key=lambda p: p[0])
+        return {"label": self.label, "points": out}
+
+
+@dataclass
+class ChartTile:
+    """A line or bar chart over time (jarvis-server docs/CHART-TILES.md): a forecast, a day's
+    energy use. One unit for the whole chart, 1-4 series. The apps draw it the same way on the
+    web and the phone; the package never sends chart-library settings, only the numbers."""
+
+    __forge_hints__ = {
+        "role": "tile_data result for a 'chart' tile: a line or bar chart of 1-4 series over time, in one unit",
+        "constructor": "ChartTile(kind, unit, series, buttons=[])",
+        "example": 'ChartTile(kind="line", unit="°F", series=[ChartSeries("Temperature", [(t, 41.5) for t in hours])])',
+        "tips": [
+            "kind is 'line' (values over time) or 'bar' (one value per hour or day)",
+            "One unit per chart: put readings in different units on separate tiles",
+            f"1-{CHART_MAX_SERIES} series, at most {CHART_MAX_POINTS} points each",
+            "Give the tile a preview=ChartTile(...) with realistic sample data for the store",
+        ],
+    }
+
+    kind: str
+    unit: str
+    series: list[ChartSeries]
+    buttons: list[TileButton] = field(default_factory=list)
+    shape: TileShape = field(default="chart", init=False)
+
+    def _body(self, command_name: str = "") -> dict[str, Any]:
+        if self.kind not in CHART_KINDS:
+            raise ValueError(f"ChartTile kind must be one of {list(CHART_KINDS)}, not {self.kind!r}")
+        if not isinstance(self.unit, str):
+            raise ValueError("ChartTile unit must be a string (empty for a plain count)")
+        if not 1 <= len(self.series) <= CHART_MAX_SERIES:
+            raise ValueError(f"ChartTile takes 1-{CHART_MAX_SERIES} series, not {len(self.series)}")
+        for s in self.series:
+            if not isinstance(s, ChartSeries):
+                raise ValueError(f"ChartTile series are ChartSeries, not {type(s).__name__}")
+        return {"kind": self.kind, "unit": self.unit, "series": [s.to_dict() for s in self.series]}
+
+
+@dataclass
 class TileNotice:
     """A note in place of the tile's data, for any shape: "Connect your calendar to see your
     events" for a viewer without the account (P2), or "No forecast for that place"."""
@@ -369,13 +447,13 @@ class TileNotice:
     shape: None = field(default=None, init=False)
 
 
-TileData = Union[ValueTile, ListTile, StatusTile, TileNotice]
+TileData = Union[ValueTile, ListTile, StatusTile, ChartTile, TileNotice]
 
 
 def tile_data_to_dict(tile: BoardTile, data: TileData, command_name: str, callbacks: set[str]) -> dict[str, Any]:
     """The wire form of ``data`` for ``tile``, checked: its shape is the tile's, at most two
     buttons, each naming one of ``callbacks``. Raises ``ValueError`` otherwise."""
-    if not isinstance(data, (ValueTile, ListTile, StatusTile, TileNotice)):
+    if not isinstance(data, (ValueTile, ListTile, StatusTile, ChartTile, TileNotice)):
         raise ValueError(f"tile '{tile.id}': tile_data returned {type(data).__name__}, not tile data")
     _check_buttons(tile, data.buttons, "", command_name, callbacks)
     if isinstance(data, ListTile):

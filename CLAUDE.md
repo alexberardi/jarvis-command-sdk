@@ -72,7 +72,7 @@ CALL_CONTEXT, CallContextField, TIER_IF_ASKED, TIER_STATE, call_context_operatio
 CHECKIN_ITEMS, CHECKIN_MAX_ITEMS, CheckinItem, checkin_items_operation, checkin_items_result
 
 # Board tiles (jarvis-server docs/PACKAGE-TILES.md)
-BoardTile, TileButton, TileRow, ValueTile, ListTile, StatusTile, TileNotice, TileData, TILE_SHAPE_SIZES
+BoardTile, TileButton, TileRow, ValueTile, ListTile, StatusTile, ChartTile, ChartSeries, TileNotice, TileData, TILE_SHAPE_SIZES
 
 # Music commands (jarvis-server docs/agent/PLAYBACK.md)
 IJarvisMusicCommand, PlaybackState, PlaybackArtwork, PlaybackBackend, set_playback_backend, get_playback_backend
@@ -502,6 +502,7 @@ class Shopping(IJarvisCommand):
 | `value` | `ValueTile(value, label, icon=None, detail=None)` | small, wide |
 | `list` | `ListTile(rows, more=0, empty=None)`, `TileRow(title, subtitle=None, icon=None, buttons=[])`; rows past 5 count into `more` | wide, large |
 | `status` | `StatusTile(title, status, icon=None, progress=None, ends_at=None)`; `progress` 0–1 **or** a timezone-aware `ends_at` (the app counts down) | small, wide |
+| `chart` (0.30.0) | `ChartTile(kind, unit, series)`, `ChartSeries(label, points)`; `kind` `line` or `bar`, one `unit` per chart, 1–4 series of up to 500 `(time, value)` points, times timezone-aware, `None` a gap. Wire: `{kind, unit, series: [{label, points: [[epoch ms, value or null], …]}]}`, points sorted by time | wide, large |
 | any | `TileNotice(message)` in place of data ("Connect your calendar") | |
 
 - **Declaration** (`BoardTile`): `id` (1–40 of `a-z0-9_-`, stable: boards store

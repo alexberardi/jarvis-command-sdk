@@ -95,7 +95,7 @@ def test_a_tile_defaults_to_every_size_its_shape_allows():
     (dict(id="has space"), "a-z"),
     (dict(id=""), "a-z"),
     (dict(title=" "), "title"),
-    (dict(shape="chart"), "shape"),
+    (dict(shape="gauge"), "shape"),
     (dict(shape="list", sizes=["small"]), "sizes"),
     (dict(sizes=["small", "small"]), "repeat"),
     (dict(scope="everyone"), "scope"),
@@ -336,3 +336,74 @@ def test_tiles_changed_reaches_the_backend_and_never_raises():
         tiles_changed("laundry")  # logged, not raised
     finally:
         set_tiles_backend(None)
+
+
+# ── Charts (0.30.0, jarvis-server docs/CHART-TILES.md) ──────────────────────
+
+from jarvis_command_sdk import ChartSeries, ChartTile  # noqa: E402
+
+_T0 = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
+
+
+class Weather(_Base):
+    def __init__(self, returns=None):
+        self.returns = returns
+
+    @property
+    def command_name(self):
+        return "weather"
+
+    @property
+    def board_tiles(self):
+        sample = ChartTile("line", "°F", [ChartSeries("Temperature", [(_T0, 40.0), (_T0 + timedelta(hours=1), 42.5)])])
+        return [BoardTile(id="hourly", title="Hourly forecast", shape="chart", preview=sample)]
+
+    def tile_data(self, tile_id, params, request_info):
+        return self.returns
+
+
+def test_a_chart_tile_is_wide_or_large():
+    assert BoardTile(id="c", title="C", shape="chart").sizes == ["wide", "large"]
+    with pytest.raises(ValueError, match="sizes"):
+        BoardTile(id="c", title="C", shape="chart", sizes=["small"])
+
+
+def test_a_chart_goes_out_as_epoch_ms_points_sorted_with_gaps():
+    later = _T0 + timedelta(hours=2)
+    data = ChartTile("line", "°F", [
+        ChartSeries("Bedroom", [(later, 68), (_T0, 66.5)]),
+        ChartSeries("Outside", [(_T0, None), (later, 41)]),
+    ])
+    out = Weather(data).get_tile_data("hourly", {}, _req())
+    ms = int(_T0.timestamp() * 1000)
+    assert out == {
+        "shape": "chart", "kind": "line", "unit": "°F", "buttons": [],
+        "series": [
+            {"label": "Bedroom", "points": [[ms, 66.5], [ms + 7_200_000, 68.0]]},
+            {"label": "Outside", "points": [[ms, None], [ms + 7_200_000, 41.0]]},
+        ],
+    }
+
+
+@pytest.mark.parametrize("data, msg", [
+    (ChartTile("pie", "%", [ChartSeries("a", [])]), "kind"),
+    (ChartTile("line", "°F", []), "1-4 series"),
+    (ChartTile("line", "°F", [ChartSeries(str(i), []) for i in range(5)]), "1-4 series"),
+    (ChartTile("line", "°F", [ChartSeries(" ", [])]), "label"),
+    (ChartTile("line", "°F", [ChartSeries("a", [(_T0, 1.0)] * 501)]), "at most 500"),
+    (ChartTile("line", "°F", [ChartSeries("a", [(datetime(2026, 12, 15), 1.0)])]), "timezone-aware"),
+    (ChartTile("line", "°F", [ChartSeries("a", [(_T0, float("nan"))])]), "finite"),
+    (ChartTile("line", "°F", [ChartSeries("a", [(_T0, "72")])]), "finite"),
+    (ChartTile("line", "°F", [ChartSeries("a", [(_T0,)])]), "pair"),
+    (ValueTile(value="72°", label="Sunny"), "chart tile"),
+])
+def test_a_bad_chart_is_refused(data, msg):
+    with pytest.raises(ValueError, match=msg):
+        Weather(data).get_tile_data("hourly", {}, _req())
+
+
+def test_a_chart_preview_is_checked_and_sent_like_tile_data():
+    cmd = Weather()
+    preview = cmd.get_tile_preview(cmd.get_board_tiles()["hourly"])
+    assert preview["shape"] == "chart" and preview["kind"] == "line"
+    assert [p[1] for p in preview["series"][0]["points"]] == [40.0, 42.5]
