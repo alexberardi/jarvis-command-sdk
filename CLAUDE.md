@@ -88,6 +88,7 @@ IJarvisCamera, CameraCapabilities, CameraEvent   # camera mixin; event kinds are
 
 # Device managers
 IJarvisDeviceManager, DeviceManagerDevice
+device_state_changed, DeviceEventsBackend, set_device_events_backend   # 0.31.0: a device changed
 
 # Device-type catalogue (device_types.json; jarvisd embeds a copy, keep them identical)
 device_types, device_type
@@ -536,6 +537,16 @@ class Shopping(IJarvisCommand):
   a `TileNotice` is refused) and `get_tile_preview(tile)` gives its wire form. It is never in
   `to_dict()`, so boards and jarvisd never see it.
 - Icons are MaterialCommunityIcons names, as for `IJarvisButton` and `RecordSummary`.
+
+## Device state changes (`device_state_changed`, 0.31.0)
+
+jarvisd records the sensors board charts show (jarvis-server `docs/CHART-TILES.md` C3): every 5
+minutes through the device's `get_state`, and at once when its package calls
+`device_state_changed(entity_id)` (the `entity_id` from `collect_devices`). Call it from a
+manager or protocol that hears changes (a cloud push, an event stream); a package that only
+polls needn't. Send no state: jarvisd reads it through `get_state`, at most once a minute per
+device this way, and ignores devices no chart records. The node batches calls. Never raises; a
+no-op without a node runtime (`set_device_events_backend`).
 
 ## Music commands (`IJarvisMusicCommand`)
 

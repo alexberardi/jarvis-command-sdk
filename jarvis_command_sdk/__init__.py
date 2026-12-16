@@ -16,6 +16,7 @@ from .command import (
 )
 from .field_spec import FieldSpec
 from .proposable import ProposableAction, BlastTier
+from .device_events import DeviceEventsBackend, device_state_changed, set_device_events_backend
 from .board_tiles import (
     BoardTile,
     TileButton,
@@ -202,6 +203,9 @@ __all__ = [
     "TilesBackend",
     "set_tiles_backend",
     "tiles_changed",
+    "DeviceEventsBackend",
+    "set_device_events_backend",
+    "device_state_changed",
     "BlastTier",
     "RecordSummary",
     "ContextOperation",
@@ -378,4 +382,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.30.0"
+__version__ = "0.31.0"
