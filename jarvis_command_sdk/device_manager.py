@@ -6,7 +6,7 @@ A DeviceManager collects the full list of devices from a backend
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, AsyncIterator
 
 from .authentication import AuthenticationConfig
 from .device_protocol import DeviceControlResult
@@ -104,6 +104,19 @@ class IJarvisDeviceManager(ABC):
 
         Include "available_features" (a subset of the type's "features") when the device
         supports only some of them. None means this manager can't read state.
+        """
+        return None
+
+    def watch_states(self) -> "AsyncIterator[str] | None":
+        """The entity_id of each device whose state changed, as an async generator (SDK 0.32.0).
+
+        Implement it as ``async def watch_states(self): ... yield entity_id`` over the backend's
+        own event stream (MQTT, a websocket), for all its devices. It should run until
+        cancelled; clean up in ``finally``. The node runs it for the package's lifetime,
+        restarts it after a delay if it returns or raises, and forwards each id as
+        :func:`device_state_changed`, so a chart records the new state at once (jarvis-server
+        ``docs/CHART-TILES.md`` C17). Yield ids only, never the state: ``get_state`` stays the one
+        place it is read. Optional: default None (no watcher; the 5-minute reading still comes).
         """
         return None
 
