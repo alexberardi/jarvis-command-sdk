@@ -22,7 +22,7 @@ pip install -e ../jarvis-command-sdk
 | `IJarvisDaemon` | `daemon.py` | Long-running daemon: started once, kept running and restarted by the node (a held connection) |
 | `IJarvisDeviceProtocol` | `device_protocol.py` | LAN/cloud device adapter (LIFX, Kasa, etc.) |
 | `IJarvisCamera` | `camera.py` | Mixin for camera protocols: `camera_capabilities`, optional `get_snapshot`, `set_chime_muted`, `watch_events` (yields `CameraEvent`; the node runs it) |
-| `IJarvisDeviceManager` | `device_manager.py` | Device backend (HA, Jarvis Direct): list, plus optional `get_state`/`control` |
+| `IJarvisDeviceManager` | `device_manager.py` | Device backend (HA, Jarvis Direct): list, plus optional `get_state`/`control`/`watch_states` |
 | `device_types()` / `device_type()` | `device_types.py` | The device-type catalogue (`device_types.json`): per-domain icon, control type, UI hints, actions, state fields |
 | `JarvisStorage` | `storage.py` | Command data persistence + secrets facade |
 | `JarvisInbox` | `inbox.py` | Inbox item posting facade (push + phone UI) |
@@ -89,6 +89,7 @@ IJarvisCamera, CameraCapabilities, CameraEvent   # camera mixin; event kinds are
 # Device managers
 IJarvisDeviceManager, DeviceManagerDevice
 device_state_changed, DeviceEventsBackend, set_device_events_backend   # 0.31.0: a device changed
+watches_states   # 0.32.0: the protocol/manager overrides watch_states (the node runs it)
 
 # Device-type catalogue (device_types.json; jarvisd embeds a copy, keep them identical)
 device_types, device_type
@@ -547,6 +548,11 @@ manager or protocol that hears changes (a cloud push, an event stream); a packag
 polls needn't. Send no state: jarvisd reads it through `get_state`, at most once a minute per
 device this way, and ignores devices no chart records. The node batches calls. Never raises; a
 no-op without a node runtime (`set_device_events_backend`).
+
+A manager or protocol with an event stream can instead implement `watch_states()` (0.32.0, C17):
+an async generator yielding each changed `entity_id`, run by the node for the package's
+lifetime (restarted after a delay if it ends, like a camera's `watch_events`), each id forwarded
+as `device_state_changed`. `watches_states(obj)` says whether a class overrides it.
 
 ## Music commands (`IJarvisMusicCommand`)
 

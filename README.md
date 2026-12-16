@@ -370,6 +370,27 @@ class MyDoorbells(IJarvisDeviceProtocol, IJarvisCamera):
 Events, snapshots and the chime need the jarvisd and jarvis-agent release that follows SDK 0.22.0
 (jarvis-server `docs/cc/camera-link.md`); older ones ignore them, and live view keeps working.
 
+## Device state changes: charts that update at once
+
+jarvisd reads the sensors a board chart shows every 5 minutes. A device manager or protocol
+whose backend pushes changes (an MQTT broker, a websocket) can make charts update at once with
+the optional `watch_states()` (0.32.0): an async generator that yields the `entity_id` of each
+device whose state changed.
+
+```python
+class HomeAssistantManager(IJarvisDeviceManager):
+    async def watch_states(self):                   # optional; the node runs it for you
+        async with self._api.subscribe("state_changed") as events:
+            async for e in events:
+                yield e.entity_id                   # the id collect_devices gave it; never the state
+```
+
+- The node runs it for the package's lifetime, restarts it after a delay if it returns or
+  raises, and forwards each id to jarvisd, which reads the new state through `get_state`.
+- Yield every change you hear: the node batches them, and jarvisd ignores devices no chart
+  records. A package that can only poll needs nothing; one that hears changes some other way
+  can call `device_state_changed(entity_id)` itself.
+
 ## What's Included
 
 | Module | Classes |

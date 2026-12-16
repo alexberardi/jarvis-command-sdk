@@ -30,6 +30,19 @@ def set_device_events_backend(backend: "DeviceEventsBackend | None") -> None:
     _backend = backend
 
 
+def watches_states(obj: object) -> bool:
+    """``obj`` (a device protocol or manager, class or instance) overrides ``watch_states``: the
+    node runs it. False for one without the hook (an SDK before 0.32.0)."""
+    from .device_manager import IJarvisDeviceManager
+    from .device_protocol import IJarvisDeviceProtocol
+
+    cls = obj if isinstance(obj, type) else type(obj)
+    for base in (IJarvisDeviceProtocol, IJarvisDeviceManager):
+        if issubclass(cls, base):
+            return getattr(cls, "watch_states", None) is not getattr(base, "watch_states", None)
+    return False
+
+
 def device_state_changed(entity_id: str) -> None:
     """Say that the device ``entity_id`` (the id your ``collect_devices`` gave it) changed state.
 
