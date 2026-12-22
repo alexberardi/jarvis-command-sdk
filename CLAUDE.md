@@ -64,6 +64,7 @@ IJarvisParameter, JarvisParameter
 JarvisImage, ImageValidationError, coerce_images   # param_type="image" → run() gets list[JarvisImage]
 MAX_IMAGES, MAX_IMAGE_BYTES, IMAGE_MIME_TYPES, IMAGE_SCHEMA_MARKER
 IJarvisSecret, JarvisSecret   # value_type="user" renders a household-member picker; stored value = selected member's user id (string)
+                              # show_when={"EMAIL_PROVIDER": ["imap"]}: shown (and required) only when that secret's value is listed
 AuthenticationConfig, IJarvisButton, JarvisPackage
 
 # Plan-time context (calendar availability, call_context for phone calls)

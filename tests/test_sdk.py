@@ -753,3 +753,74 @@ class TestForgeManifestSchemaPostInstall:
         assert "post_install" in md
         assert "configure_systemd_service" in md
         assert "set_config_file_value" in md
+
+
+class TestSecretShowWhen:
+    """show_when: a field is shown (and required) only when other secrets hold given values."""
+
+    COND = {"EMAIL_PROVIDER": ["imap", "yahoo"]}
+
+    def test_default_none_always_shown(self):
+        s = JarvisSecret("K", "d", "integration", "string")
+        assert s.show_when is None
+        assert s.is_shown({}) is True
+
+    def test_round_trip(self):
+        s = JarvisSecret("IMAP_HOST", "d", "integration", "string", show_when=self.COND)
+        assert s.show_when == self.COND
+
+    def test_is_shown(self):
+        s = JarvisSecret("IMAP_HOST", "d", "integration", "string", show_when=self.COND)
+        assert s.is_shown({"EMAIL_PROVIDER": "yahoo"}) is True
+        assert s.is_shown({"EMAIL_PROVIDER": "gmail"}) is False
+        assert s.is_shown({}) is False
+
+    def test_multi_key_is_and(self):
+        s = JarvisSecret(
+            "K", "d", "integration", "string",
+            show_when={"A": ["1"], "B": ["2"]},
+        )
+        assert s.is_shown({"A": "1", "B": "2"}) is True
+        assert s.is_shown({"A": "1", "B": "3"}) is False
+
+    @pytest.mark.parametrize("bad", [{}, {"A": []}, {"A": "imap"}, {"A": [1]}, {"K": ["x"]}])
+    def test_invalid_raises(self, bad):
+        with pytest.raises(ValueError, match="show_when"):
+            JarvisSecret("K", "d", "integration", "string", show_when=bad)
+
+    def _cmd(self):
+        class HiddenSecretCmd(SampleCommand):
+            @property
+            def required_secrets(self):
+                return [
+                    JarvisSecret("EMAIL_PROVIDER", "p", "user", "string", enum_values=["gmail", "imap"]),
+                    JarvisSecret("IMAP_HOST", "h", "user", "string", show_when={"EMAIL_PROVIDER": ["imap"]}),
+                ]
+
+            @property
+            def authentication(self):
+                return AuthenticationConfig(
+                    type="oauth", provider="test", friendly_name="T", client_id="c", keys=["k"],
+                )
+        return HiddenSecretCmd()
+
+    def test_hidden_required_secret_not_missing(self):
+        ri = RequestInformation(voice_command="t", conversation_id="c")
+        cmd = self._cmd()
+        secrets = {"EMAIL_PROVIDER": "gmail"}
+        assert cmd.execute(ri, secrets=secrets, query="hi").success is True
+        assert cmd.needs_auth(secrets=secrets) is False
+
+    def test_shown_required_secret_missing(self):
+        from jarvis_command_sdk import MissingSecretsError
+        ri = RequestInformation(voice_command="t", conversation_id="c")
+        cmd = self._cmd()
+        secrets = {"EMAIL_PROVIDER": "imap"}
+        with pytest.raises(MissingSecretsError):
+            cmd.execute(ri, secrets=secrets, query="hi")
+        assert cmd.needs_auth(secrets=secrets) is True
+
+    def test_manifest_schema_and_hints(self):
+        from jarvis_command_sdk.forge import MANIFEST_SCHEMA
+        assert "show_when" in MANIFEST_SCHEMA["fields"]["secrets"]["item_fields"]
+        assert "show_when" in JarvisSecret.__forge_hints__["constructor"]

@@ -164,6 +164,7 @@ MANIFEST_SCHEMA: dict[str, Any] = {
                 "friendly_name": {"type": "string", "description": "Display name in mobile settings UI"},
                 "enum_values": {"type": "list[string]", "description": "Allowed values (mobile renders a dropdown). Only for value_type='string'."},
                 "presets": {"type": "dict[string, dict[string, string]]", "description": "Maps enum values to {secret_key: default_value} for auto-fill."},
+                "show_when": {"type": "dict[string, list[string]]", "description": "Show this field only when each named secret's value is one of the listed values (all must match). Hidden fields are not required."},
             },
         },
         "packages": {

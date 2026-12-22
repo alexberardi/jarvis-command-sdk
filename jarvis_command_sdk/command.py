@@ -1092,7 +1092,7 @@ class IJarvisCommand(ABC):
         if secrets is not None:
             missing = [
                 s.key for s in self.required_secrets
-                if s.required and not secrets.get(s.key)
+                if s.required and s.is_shown(secrets) and not secrets.get(s.key)
             ]
             if missing:
                 raise MissingSecretsError(missing)
@@ -1169,7 +1169,7 @@ class IJarvisCommand(ABC):
         if not self.authentication:
             return False
         for s in self.required_secrets:
-            if s.required and not secrets.get(s.key):
+            if s.required and s.is_shown(secrets) and not secrets.get(s.key):
                 return True
         if auth_status is not None and auth_status.needs_auth:
             return True
