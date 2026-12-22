@@ -63,6 +63,20 @@ class IJarvisSecret(ABC):
         """
         return None
 
+    @property
+    def show_when(self) -> dict[str, list[str]] | None:
+        """Show this field only when, for every key, that secret's value is one of the listed values.
+
+        None (the default) means always shown. A hidden field is not required.
+        """
+        return None
+
+    def is_shown(self, values: dict[str, str]) -> bool:
+        """Whether this field is shown given the current {secret_key: value} map."""
+        if self.show_when is None:
+            return True
+        return all(values.get(k) in allowed for k, allowed in self.show_when.items())
+
 
 class JarvisSecret(IJarvisSecret):
     """Concrete secret implementation for declaring API keys, URLs, and config values.
@@ -74,7 +88,7 @@ class JarvisSecret(IJarvisSecret):
 
     __forge_hints__ = {
         "role": "Declares a secret (API key, URL, config) stored encrypted on the node",
-        "constructor": "JarvisSecret(key, description, scope, value_type, required=True, is_sensitive=True, friendly_name=None, enum_values=None, presets=None)",
+        "constructor": "JarvisSecret(key, description, scope, value_type, required=True, is_sensitive=True, friendly_name=None, enum_values=None, presets=None, show_when=None)",
         "allowed_scopes": ["integration", "user"],
         "allowed_value_types": ["string", "int", "bool", "user"],
         "example": 'JarvisSecret(key="WEATHER_API_KEY", description="OpenWeather API key", scope="integration", value_type="string")',
@@ -86,6 +100,7 @@ class JarvisSecret(IJarvisSecret):
             "Commands sharing an AuthenticationConfig provider share secrets automatically",
             "Use enum_values to constrain a secret to specific allowed values (mobile renders a dropdown)",
             "Use presets to auto-fill related secrets when an enum value is chosen (e.g. provider-specific IMAP settings)",
+            "show_when={'EMAIL_PROVIDER': ['imap', 'yahoo']} hides the field unless EMAIL_PROVIDER is one of those; a hidden required secret is not reported missing",
             "value_type='user' renders a household-member picker in the mobile app; the stored value is the selected member's user id as a string — declare one when an agent/command needs a user identity to run as or notify (e.g. a background agent posting user-targeted notifications)",
         ],
     }
@@ -101,6 +116,7 @@ class JarvisSecret(IJarvisSecret):
         friendly_name: str | None = None,
         enum_values: list[str] | None = None,
         presets: dict[str, dict[str, str]] | None = None,
+        show_when: dict[str, list[str]] | None = None,
     ):
         self._key = key
         self._description = description
@@ -128,6 +144,17 @@ class JarvisSecret(IJarvisSecret):
                     f"Preset keys {invalid_keys} not in enum_values for {key}"
                 )
         self._presets = presets
+
+        if show_when is not None:
+            # The controlling key may belong to another command sharing the auth provider, so it is not checked here.
+            if not isinstance(show_when, dict) or not show_when:
+                raise ValueError(f"show_when must be a non-empty dict for {key}")
+            for other, allowed in show_when.items():
+                if other == key:
+                    raise ValueError(f"show_when cannot refer to the secret itself ({key})")
+                if not isinstance(allowed, list) or not allowed or not all(isinstance(v, str) for v in allowed):
+                    raise ValueError(f"show_when[{other!r}] must be a non-empty list of strings for {key}")
+        self._show_when = show_when
 
     @property
     def is_sensitive(self) -> bool:
@@ -164,3 +191,7 @@ class JarvisSecret(IJarvisSecret):
     @property
     def presets(self) -> dict[str, dict[str, str]] | None:
         return self._presets
+
+    @property
+    def show_when(self) -> dict[str, list[str]] | None:
+        return self._show_when

@@ -383,4 +383,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.32.0"
+__version__ = "0.33.0"

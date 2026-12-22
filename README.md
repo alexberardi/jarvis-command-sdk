@@ -77,6 +77,21 @@ class GetStockPriceCommand(IJarvisCommand):
         return CommandResponse.success_response({"ticker": ticker, "price": 150.00})
 ```
 
+## Secrets that show only for some choices
+
+`show_when` hides a secret in the settings UI until other secrets hold one of the listed
+values (every key must match). A hidden secret is not required: `execute()` and
+`needs_auth()` skip it, and `secret.is_shown(values)` gives the same answer to a host.
+
+```python
+JarvisSecret("EMAIL_PROVIDER", "Email provider", "user", "string",
+             enum_values=["gmail", "imap", "yahoo"])
+JarvisSecret("IMAP_HOST", "IMAP server", "user", "string", is_sensitive=False,
+             show_when={"EMAIL_PROVIDER": ["imap", "yahoo"]})
+```
+
+The controlling key may be declared by another command that shares the auth provider.
+
 ## Image parameters (photos from mobile chat)
 
 A command can take the photos a user attached in mobile chat. Declare a parameter with
