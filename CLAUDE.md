@@ -66,6 +66,7 @@ MAX_IMAGES, MAX_IMAGE_BYTES, IMAGE_MIME_TYPES, IMAGE_SCHEMA_MARKER
 IJarvisSecret, JarvisSecret   # value_type="user" renders a household-member picker; stored value = selected member's user id (string)
                               # show_when={"EMAIL_PROVIDER": ["imap"]}: shown (and required) only when that secret's value is listed
 AuthenticationConfig, IJarvisButton, JarvisPackage
+SHARED_PROVIDERS   # "google", "microsoft": declare provider + scopes only (no client_id/URLs/keys); to_dict() says shared=True
 
 # Plan-time context (calendar availability, call_context for phone calls)
 ContextOperation, ContextResult
@@ -114,6 +115,7 @@ JarvisSignals, SignalsBackend, set_signals_backend, get_signals_backend
 LoggerBackend, get_logger, set_logger_backend, get_logger_backend
 LLMBackend, llm_chat_text, set_llm_backend, get_llm_backend
 CCHttpBackend, cc_post, set_cc_backend, get_cc_backend
+OAuthBackend, get_access_token, set_oauth_backend, get_oauth_backend   # get_access_token("google") -> str | None
 
 # Timer / audio control / alert queue / command invoker (backends injected by the node runtime)
 TimerBackend, set_timer_backend, get_timer_backend
@@ -350,6 +352,7 @@ packages call. The node runtime registers the backends; the functions never rais
 | `get_logger(name)` | `LoggerBackend.get_logger(name)` | `logging.getLogger(name)` (a failure is logged as a warning) |
 | `llm_chat_text(prompt) -> str \| None` | `LLMBackend.chat_text(prompt)` | `None`, logged (debug / warning) |
 | `cc_post(path, json) -> dict \| None` | `CCHttpBackend.post(path, json)` | `None`, logged (debug / warning) |
+| `get_access_token(provider) -> str \| None` | `OAuthBackend.access_token(provider)` | `None`, logged (debug / warning); `oauth.py`, for shared providers (google, microsoft) |
 
 The backend method names are the contract the node implements; don't rename them.
 

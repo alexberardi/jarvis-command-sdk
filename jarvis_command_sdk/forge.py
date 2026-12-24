@@ -325,10 +325,17 @@ MANIFEST_SCHEMA: dict[str, Any] = {
             "description": "OAuth config (only if calling external APIs that require OAuth)",
             "item_fields": {
                 "type": {"type": "string", "required": True, "description": "'oauth'"},
-                "provider": {"type": "string", "required": True, "description": "e.g., 'spotify', 'home_assistant'"},
-                "friendly_name": {"type": "string", "required": True},
-                "client_id": {"type": "string", "required": True},
-                "keys": {"type": "list[string]", "required": True},
+                "provider": {
+                    "type": "string", "required": True,
+                    "description": (
+                        "Prefer 'google' or 'microsoft' with only scopes: Jarvis signs the person in "
+                        "and run() reads the token with get_access_token(provider). Any other "
+                        "provider (e.g., 'spotify', 'home_assistant') needs friendly_name, client_id, keys"
+                    ),
+                },
+                "friendly_name": {"type": "string", "description": "Required unless provider is google/microsoft"},
+                "client_id": {"type": "string", "description": "Required unless provider is google/microsoft"},
+                "keys": {"type": "list[string]", "description": "Token-response keys stored as secrets (not for google/microsoft)"},
                 "authorize_url": {"type": "string"},
                 "exchange_url": {"type": "string"},
                 "scopes": {"type": "list[string]"},

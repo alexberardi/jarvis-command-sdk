@@ -7,6 +7,11 @@ The node handles post-processing (e.g., creating long-lived tokens).
 
 from dataclasses import dataclass, field
 
+# Built-in shared sign-in providers: Jarvis owns the client (or the user's own, in
+# Advanced), signs each person in once and merges every package's scopes. A package
+# names only the provider and its scopes; it reads the token with get_access_token().
+SHARED_PROVIDERS: dict[str, str] = {"google": "Google", "microsoft": "Microsoft"}
+
 
 @dataclass
 class AuthenticationConfig:
@@ -23,6 +28,8 @@ class AuthenticationConfig:
     __forge_hints__ = {
         "role": "Declares OAuth/auth requirements — the mobile app acts as a generic OAuth executor",
         "tips": [
+            "For Google or Microsoft, declare only provider='google' or 'microsoft' and scopes; "
+            "Jarvis owns the sign-in, and run() reads the token with get_access_token(provider)",
             "Commands sharing a provider (e.g., 'home_assistant') share auth state automatically",
             "For external OAuth (Spotify, Google): set authorize_url + exchange_url as full URLs",
             "For local discovery (HA): set authorize_path + exchange_path + discovery_port",
@@ -33,9 +40,10 @@ class AuthenticationConfig:
 
     type: str                              # "oauth" (extensible to "api_key", "basic" later)
     provider: str                          # "home_assistant", "spotify" -- groups commands sharing auth
-    friendly_name: str                     # Display name for UI ("Home Assistant", "Spotify")
-    client_id: str                         # OAuth client ID
-    keys: list[str]                        # Keys to extract from token response: ["access_token"]
+    # Required unless the provider is a shared one (SHARED_PROVIDERS):
+    friendly_name: str = ""                # Display name for UI ("Home Assistant", "Spotify")
+    client_id: str = ""                    # OAuth client ID
+    keys: list[str] = field(default_factory=list)  # Keys to extract from token response: ["access_token"]
 
     # For external OAuth (full URLs known):
     authorize_url: str | None = None       # "https://accounts.spotify.com/authorize"
@@ -68,15 +76,34 @@ class AuthenticationConfig:
     refresh_interval_seconds: int = 600  # 10 min (refresh when <10 min remaining)
     refresh_token_secret_key: str | None = None  # e.g. "GOOGLE_REFRESH_TOKEN"
 
+    def __post_init__(self) -> None:
+        if self.shared:
+            self.friendly_name = self.friendly_name or SHARED_PROVIDERS[self.provider]
+            return
+        for name in ("friendly_name", "client_id"):
+            if not getattr(self, name):
+                raise ValueError(
+                    f"AuthenticationConfig for provider {self.provider!r} needs {name} "
+                    f"(only {', '.join(SHARED_PROVIDERS)} can omit it)"
+                )
+
+    @property
+    def shared(self) -> bool:
+        """A built-in shared provider with no client of the package's own."""
+        return self.provider in SHARED_PROVIDERS and not self.client_id
+
     def to_dict(self) -> dict:
         """Serialize for settings snapshot (sent to mobile app)."""
         result: dict = {
             "type": self.type,
             "provider": self.provider,
             "friendly_name": self.friendly_name,
-            "client_id": self.client_id,
-            "keys": self.keys,
         }
+        if self.shared:
+            result["shared"] = True
+        else:
+            result["client_id"] = self.client_id
+            result["keys"] = self.keys
 
         if self.authorize_url:
             result["authorize_url"] = self.authorize_url

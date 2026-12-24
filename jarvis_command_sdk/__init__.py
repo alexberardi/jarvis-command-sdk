@@ -60,7 +60,7 @@ from .image import (
     coerce_images,
 )
 from .secret import IJarvisSecret, JarvisSecret
-from .authentication import AuthenticationConfig
+from .authentication import SHARED_PROVIDERS, AuthenticationConfig
 from .button import IJarvisButton
 from .package import JarvisPackage
 from .response import CommandResponse, ReferenceableItem
@@ -101,6 +101,7 @@ from .signals import (
 )
 from .logger import LoggerBackend, get_logger, set_logger_backend, get_logger_backend
 from .llm import LLMBackend, llm_chat_text, set_llm_backend, get_llm_backend
+from .oauth import OAuthBackend, get_access_token, get_oauth_backend, set_oauth_backend
 from .cc_http import CCHttpBackend, cc_post, set_cc_backend, get_cc_backend
 from .channel import Channel, ChannelImage, ChannelReply, CommandReply, Outgoing, clip_to_wav, split_reply
 from .timer import (
@@ -247,6 +248,7 @@ __all__ = [
     "JarvisSecret",
     # Authentication
     "AuthenticationConfig",
+    "SHARED_PROVIDERS",
     # Buttons
     "IJarvisButton",
     # Packages
@@ -318,6 +320,10 @@ __all__ = [
     "llm_chat_text",
     "set_llm_backend",
     "get_llm_backend",
+    "OAuthBackend",
+    "get_access_token",
+    "set_oauth_backend",
+    "get_oauth_backend",
     "CCHttpBackend",
     "cc_post",
     # Chat-service channels (a daemon's calls to Jarvis)
@@ -383,4 +389,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.33.0"
+__version__ = "0.34.0"
