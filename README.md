@@ -92,6 +92,27 @@ JarvisSecret("IMAP_HOST", "IMAP server", "user", "string", is_sensitive=False,
 
 The controlling key may be declared by another command that shares the auth provider.
 
+## Signing in with Google or Microsoft (0.34.0)
+
+Google and Microsoft are shared sign-in providers: name the provider and the scopes you
+need, nothing else. Jarvis signs each person in once per provider, merges the scopes of
+every installed package, stores and refreshes the tokens, and hands `run()` a fresh one.
+
+```python
+from jarvis_command_sdk import AuthenticationConfig, get_access_token
+
+authentication = AuthenticationConfig(
+    type="oauth", provider="google",
+    scopes=["https://www.googleapis.com/auth/calendar.readonly"],
+)
+
+def run(self, request_info, **kwargs):
+    token = get_access_token("google")   # None when not signed in (or no host)
+```
+
+Any other provider (Spotify, Home Assistant) keeps today's form with its own
+`friendly_name`, `client_id`, URLs and `keys`; so does Google with a `client_id` of your own.
+
 ## Image parameters (photos from mobile chat)
 
 A command can take the photos a user attached in mobile chat. Declare a parameter with
