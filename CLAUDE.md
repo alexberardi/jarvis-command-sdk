@@ -115,7 +115,7 @@ JarvisSignals, SignalsBackend, set_signals_backend, get_signals_backend
 LoggerBackend, get_logger, set_logger_backend, get_logger_backend
 LLMBackend, llm_chat_text, set_llm_backend, get_llm_backend
 CCHttpBackend, cc_post, set_cc_backend, get_cc_backend
-OAuthBackend, get_access_token, set_oauth_backend, get_oauth_backend   # get_access_token("google") -> str | None
+OAuthBackend, get_access_token, get_access_token_info, set_oauth_backend, get_oauth_backend   # get_access_token("google") -> str | None; get_access_token_info -> {"token", "account"} | None
 
 # Timer / audio control / alert queue / command invoker (backends injected by the node runtime)
 TimerBackend, set_timer_backend, get_timer_backend
@@ -353,6 +353,7 @@ packages call. The node runtime registers the backends; the functions never rais
 | `llm_chat_text(prompt) -> str \| None` | `LLMBackend.chat_text(prompt)` | `None`, logged (debug / warning) |
 | `cc_post(path, json) -> dict \| None` | `CCHttpBackend.post(path, json)` | `None`, logged (debug / warning) |
 | `get_access_token(provider) -> str \| None` | `OAuthBackend.access_token(provider)` | `None`, logged (debug / warning); `oauth.py`, for shared providers (google, microsoft) |
+| `get_access_token_info(provider) -> dict \| None` | `OAuthBackend.access_token_info(provider)` (default: `account` None) | `None`, logged (debug / warning); `{"token", "account"}`, `account` `"home"` or the asking person |
 
 The backend method names are the contract the node implements; don't rename them.
 

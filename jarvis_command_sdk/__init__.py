@@ -101,7 +101,7 @@ from .signals import (
 )
 from .logger import LoggerBackend, get_logger, set_logger_backend, get_logger_backend
 from .llm import LLMBackend, llm_chat_text, set_llm_backend, get_llm_backend
-from .oauth import OAuthBackend, get_access_token, get_oauth_backend, set_oauth_backend
+from .oauth import OAuthBackend, get_access_token, get_access_token_info, get_oauth_backend, set_oauth_backend
 from .cc_http import CCHttpBackend, cc_post, set_cc_backend, get_cc_backend
 from .channel import Channel, ChannelImage, ChannelReply, CommandReply, Outgoing, clip_to_wav, split_reply
 from .timer import (
@@ -322,6 +322,7 @@ __all__ = [
     "get_llm_backend",
     "OAuthBackend",
     "get_access_token",
+    "get_access_token_info",
     "set_oauth_backend",
     "get_oauth_backend",
     "CCHttpBackend",
@@ -389,4 +390,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.35.0"
+__version__ = "0.36.0"
