@@ -113,6 +113,18 @@ def run(self, request_info, **kwargs):
 Any other provider (Spotify, Home Assistant) keeps today's form with its own
 `friendly_name`, `client_id`, URLs and `keys`; so does Google with a `client_id` of your own.
 
+## Content filter for children (0.35.0)
+
+`request_info.content_filter` says what the speaker or user may be served. It is `None`
+(no filter) for an adult, an unknown speaker, or an older command-center, and
+`"no_explicit"` for a child: leave out explicit content. Commands that serve no content can ignore it.
+
+```python
+def run(self, request_info, **kwargs):
+    if request_info.content_filter == "no_explicit":
+        tracks = [t for t in tracks if not t["explicit"]]
+```
+
 ## Image parameters (photos from mobile chat)
 
 A command can take the photos a user attached in mobile chat. Declare a parameter with

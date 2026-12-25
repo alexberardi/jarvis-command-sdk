@@ -21,6 +21,12 @@ class RequestInformation:
     location without a duplicated secret or an HTTP round-trip. None when CC
     didn't inject one (unset household / older CC) — the command falls back to
     its own secret. A plain dict so new keys are additive across SDK versions.
+
+    content_filter says what the speaker or user may be served. None means no
+    filter (an adult, an unknown speaker, or an older CC). "no_explicit" (a
+    child) means leave out explicit content, e.g. skip explicit tracks. A
+    plain string so new values are additive; commands that serve no content
+    ignore it.
     """
     voice_command: str
     conversation_id: str
@@ -29,3 +35,4 @@ class RequestInformation:
     user_id: Optional[int] = None
     is_pre_routed: bool = False
     home_context: Optional[Dict[str, Any]] = None
+    content_filter: Optional[str] = None
