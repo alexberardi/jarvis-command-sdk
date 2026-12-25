@@ -9,6 +9,7 @@ from jarvis_command_sdk import (
     AuthenticationConfig,
     OAuthBackend,
     get_access_token,
+    get_access_token_info,
     get_oauth_backend,
     set_oauth_backend,
 )
@@ -137,4 +138,32 @@ class TestAccessTokenBackend:
         set_oauth_backend(_Raising())
         with caplog.at_level(logging.WARNING, logger="jarvis_command_sdk.oauth"):
             assert get_access_token("microsoft") is None
+        assert "store down" in caplog.text
+
+
+class _Home(_Fake):
+    def access_token_info(self, provider: str):
+        return {"token": "t", "account": "home"}
+
+
+class TestAccessTokenInfo:
+    def test_no_backend_returns_none(self, caplog):
+        with caplog.at_level(logging.DEBUG, logger="jarvis_command_sdk.oauth"):
+            assert get_access_token_info("google") is None
+        assert "no OAuth backend" in caplog.text
+
+    def test_backend_account_is_returned(self):
+        set_oauth_backend(_Home())
+        assert get_access_token_info("spotify") == {"token": "t", "account": "home"}
+
+    def test_token_only_backend_has_no_account(self):
+        set_oauth_backend(_Fake("ya29.abc"))
+        assert get_access_token_info("google") == {"token": "ya29.abc", "account": None}
+        set_oauth_backend(_Fake(None))
+        assert get_access_token_info("google") is None
+
+    def test_backend_raising_returns_none(self, caplog):
+        set_oauth_backend(_Raising())
+        with caplog.at_level(logging.WARNING, logger="jarvis_command_sdk.oauth"):
+            assert get_access_token_info("microsoft") is None
         assert "store down" in caplog.text

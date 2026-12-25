@@ -113,6 +113,19 @@ def run(self, request_info, **kwargs):
 Any other provider (Spotify, Home Assistant) keeps today's form with its own
 `friendly_name`, `client_id`, URLs and `keys`; so does Google with a `client_id` of your own.
 
+## Whose token it is (0.36.0)
+
+`get_access_token_info(provider)` returns the token with its account, or `None`:
+
+```python
+info = get_access_token_info("spotify")   # {"token": "...", "account": "home"}
+if info and info["account"] == "home":
+    ...   # the household's shared sign-in, not the person who asked
+```
+
+`account` is `"home"` for the household's sign-in, the asking person as the host names
+them, or `None` when the host can't tell. `get_access_token()` is unchanged.
+
 ## Content filter for children (0.35.0)
 
 `request_info.content_filter` says what the speaker or user may be served. It is `None`
