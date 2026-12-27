@@ -67,6 +67,7 @@ IJarvisSecret, JarvisSecret   # value_type="user" renders a household-member pic
                               # show_when={"EMAIL_PROVIDER": ["imap"]}: shown (and required) only when that secret's value is listed
 AuthenticationConfig, IJarvisButton, JarvisPackage
 SHARED_PROVIDERS   # "google", "microsoft": declare provider + scopes only (no client_id/URLs/keys); to_dict() says shared=True
+validate_sign_ins  # (manifest dict) -> list[str] errors for jarvis_package.yaml sign_ins: provider in SHARED_PROVIDERS, setting.key a declared user secret
 
 # Plan-time context (calendar availability, call_context for phone calls)
 ContextOperation, ContextResult
