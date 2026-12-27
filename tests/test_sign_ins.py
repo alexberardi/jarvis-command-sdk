@@ -63,6 +63,17 @@ def test_malformed_shapes_are_errors():
     assert validate_sign_ins(_manifest([{"provider": "google", "setting": "CALENDAR_TYPE"}]))
 
 
+def test_unhashable_values_are_errors_not_exceptions():
+    assert validate_sign_ins(_manifest([{"provider": ["google"]}]))
+    assert validate_sign_ins(_manifest([{"provider": "google", "setting": {"key": ["x"], "value": "a"}}]))
+    # a list-valued secret key is skipped, so a setting naming it is undeclared
+    assert validate_sign_ins(_manifest(
+        [{"provider": "google", "setting": {"key": "a", "value": "a"}}],
+        secrets=[{"key": ["a"], "scope": "user"}],
+    ))
+    assert validate_sign_ins(_manifest([], secrets=[{"key": ["a"], "scope": "user"}])) == []
+
+
 def test_spec_has_sign_ins():
     field = generate_spec()["manifest_schema"]["fields"]["sign_ins"]
     assert field["type"] == "list[object]"
