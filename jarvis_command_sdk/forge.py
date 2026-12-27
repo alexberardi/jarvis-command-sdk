@@ -18,7 +18,7 @@ from typing import Any, get_type_hints
 from .agent import AgentSchedule, Alert, IJarvisAgent
 from .channel import Channel
 from .daemon import IJarvisDaemon
-from .authentication import AuthenticationConfig
+from .authentication import SHARED_PROVIDERS, AuthenticationConfig
 from .board_tiles import BoardTile, ListTile, StatusTile, TileButton, TileNotice, TileRow, ValueTile
 from .button import IJarvisButton
 from .command import CommandExample, FastPathPattern, IJarvisCommand
@@ -342,6 +342,25 @@ MANIFEST_SCHEMA: dict[str, Any] = {
                 "supports_pkce": {"type": "bool", "default": False},
             },
         },
+        "sign_ins": {
+            "type": "list[object]",
+            "description": (
+                "Which shared account (google/microsoft) the package uses, so Accounts can offer it "
+                "after that sign-in. Each item: provider, and optional setting {key, value}: the user "
+                "secret to set so the package uses that account (e.g., CALENDAR_TYPE=microsoft)"
+            ),
+            "item_fields": {
+                "provider": {"type": "string", "required": True, "valid_values": list(SHARED_PROVIDERS)},
+                "setting": {
+                    "type": "object",
+                    "description": "What to set so the package uses this account",
+                    "fields": {
+                        "key": {"type": "string", "required": True, "description": "A scope 'user' secret this package declares"},
+                        "value": {"type": "string", "required": True, "description": "Value to set (e.g., 'microsoft')"},
+                    },
+                },
+            },
+        },
         "components": {
             "type": "list[object]",
             "description": "For multi-component bundles. Omit for single-command packages.",
@@ -416,6 +435,7 @@ VALIDATION_RULES: dict[str, Any] = {
             "Categories must be from the valid list",
             "Parameter types must be from the allowed set",
             "Secret scopes must be 'integration' or 'user'",
+            "sign_ins provider must be google or microsoft; setting.key must be a user secret the package declares",
         ],
         "dangerous_patterns_flagged": [
             "subprocess, os, shutil, ctypes, importlib imports",

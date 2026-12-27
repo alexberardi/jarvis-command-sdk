@@ -60,7 +60,7 @@ from .image import (
     coerce_images,
 )
 from .secret import IJarvisSecret, JarvisSecret
-from .authentication import SHARED_PROVIDERS, AuthenticationConfig
+from .authentication import SHARED_PROVIDERS, AuthenticationConfig, validate_sign_ins
 from .button import IJarvisButton
 from .package import JarvisPackage
 from .response import CommandResponse, ReferenceableItem
@@ -249,6 +249,7 @@ __all__ = [
     # Authentication
     "AuthenticationConfig",
     "SHARED_PROVIDERS",
+    "validate_sign_ins",
     # Buttons
     "IJarvisButton",
     # Packages
@@ -390,4 +391,4 @@ __all__ = [
     "generate_spec_markdown",
 ]
 
-__version__ = "0.36.0"
+__version__ = "0.37.0"

@@ -113,6 +113,30 @@ def run(self, request_info, **kwargs):
 Any other provider (Spotify, Home Assistant) keeps today's form with its own
 `friendly_name`, `client_id`, URLs and `keys`; so does Google with a `client_id` of your own.
 
+## Which account a package uses: `sign_ins` (0.37.0)
+
+A package that works with a shared account says so in its manifest, so Accounts can offer
+it after someone signs in to that provider:
+
+```yaml
+# jarvis_package.yaml
+secrets:
+  - key: CALENDAR_TYPE
+    scope: user
+    value_type: string
+    enum_values: [google, microsoft, icloud]
+sign_ins:
+  - provider: microsoft          # google or microsoft (SHARED_PROVIDERS)
+    setting:                     # optional: what to set so the package uses this account
+      key: CALENDAR_TYPE         # a scope: user secret this package declares
+      value: microsoft
+  - provider: google
+    setting: {key: CALENDAR_TYPE, value: google}
+```
+
+`validate_sign_ins(manifest)` returns the errors (empty when fine): an unknown provider, or
+a `setting.key` that isn't a user secret the package declares.
+
 ## Whose token it is (0.36.0)
 
 `get_access_token_info(provider)` returns the token with its account, or `None`:

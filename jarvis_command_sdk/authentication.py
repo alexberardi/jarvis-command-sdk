@@ -133,3 +133,41 @@ class AuthenticationConfig:
             result["native_redirect_uri"] = self.native_redirect_uri
 
         return result
+
+
+def validate_sign_ins(manifest: dict) -> list[str]:
+    """Check a manifest's optional ``sign_ins`` list; returns errors (empty = ok).
+
+    Each item is ``{provider: google|microsoft, setting: {key, value}}`` where ``setting``
+    is optional and its ``key`` must be a user-scope secret the manifest declares.
+    """
+    sign_ins = manifest.get("sign_ins")
+    if sign_ins is None:
+        return []
+    if not isinstance(sign_ins, list):
+        return ["sign_ins must be a list"]
+    user_keys = {
+        s.get("key") for s in manifest.get("secrets") or []
+        if isinstance(s, dict) and s.get("scope") == "user" and isinstance(s.get("key"), str)
+    }
+    errors: list[str] = []
+    for i, item in enumerate(sign_ins):
+        where = f"sign_ins[{i}]"
+        if not isinstance(item, dict):
+            errors.append(f"{where} must be an object")
+            continue
+        provider = item.get("provider")
+        if not isinstance(provider, str) or provider not in SHARED_PROVIDERS:
+            errors.append(f"{where}: unknown provider {provider!r} (one of {', '.join(SHARED_PROVIDERS)})")
+        if "setting" not in item:
+            continue
+        setting = item["setting"]
+        if not isinstance(setting, dict):
+            errors.append(f"{where}.setting must be an object with key and value")
+            continue
+        key = setting.get("key")
+        if not isinstance(key, str) or key not in user_keys:
+            errors.append(f"{where}.setting: key {key!r} is not a user secret this package declares")
+        if not isinstance(setting.get("value"), str):
+            errors.append(f"{where}.setting: value must be a string")
+    return errors
